@@ -3,6 +3,9 @@ import { ANNONCES, CARTES, COULEURS, DERNIER_PLI, REGLES } from './config.js';
 import {
   calculerManche, donneurSuivant, equipeAnnonces, equipeDe, estContratTousPlis, etatPartie, melanger, nouvelleManche, ordreTable, plisEquipe, probleme, valeurAnnonce,
 } from './calcul.js';
+import {
+  compterScores, distribuerManche, echangerNoms, feterVictoire, glisserPage, tamponner, tirerDonneur,
+} from './animations.js';
 import { charger, exporter, fusionner, lireExport, sauver } from './stockage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -69,7 +72,7 @@ function vuePartie() {
     <div class="equipe e${e}${totaux[e] >= totaux[1 - e] ? '' : ' derriere'}">
       ${deuxNoms(p, e)}
       <span class="total">${totaux[e]}</span>
-      <span class="jauge"><i style="width:${Math.min(100, (totaux[e] / p.cible) * 100)}%"></i></span>
+      <span class="jauge"><i style="transform:scaleX(${Math.min(1, totaux[e] / p.cible)})"></i></span>
       <small>${gagnant === e ? 'Partie gagnée' : totaux[e] >= p.cible ? '' : `encore ${p.cible - totaux[e]}`}</small>
     </div>`;
 
@@ -81,7 +84,7 @@ function vuePartie() {
         <small class="${r.reussi ? 'ok' : 'ko'}">${r.reussi ? 'Réussi' : 'Chuté'}${m.mult > 1 ? `<em> · ${nomMult(m.mult)}</em>` : ''}</small></span>
       ${[0, 1].map((e) => `<span class="pts e${e}${r.points[e] ? '' : ' zero'}">${r.points[e]}</span>`).join('')}
     </button></li>`;
-  }).reverse().join('');
+  }).join('');
 
   let message = '';
   if (gagnant !== null) {
@@ -93,17 +96,25 @@ function vuePartie() {
   return {
     tete: `<h1>Partie en ${p.cible}</h1>${bouton('reglages', 'Modifier', { classe: 'lien' })}
       <div class="scores">${equipe(0)}${equipe(1)}</div>`,
-    corps: message + (lignes ? `<ol class="manches">${lignes}</ol>`
-      : `<div class="vide"><p>${pastille(p, p.donneur)} distribue en premier.</p>
-        <p>Ensuite : ${tour(p).slice(1).map((j) => h(p.joueurs[j])).join(', ')}.</p>
-        <p class="aide">Vous n’êtes pas assis dans cet ordre ? Touche « Modifier ».</p></div>`),
+    // La manche la plus récente est en bas, juste au-dessus du bouton.
+    corps: (lignes ? `<ol class="manches">${lignes}</ol>` : tableVide(p)) + message,
     pied: gagnant === null
-      ? `<div class="donne"><span class="nom">${pastille(p, p.donneur)} distribue</span>
+      ? `<div class="donne"><span class="nom secret">${pastille(p, p.donneur)} distribue</span>
           ${bouton('passe', 'Tous ont passé', { classe: 'lien', label: 'Tous ont passé, donneur suivant' })}</div>`
         + bouton('ajouter', 'Ajouter une manche', { classe: 'principal' })
       : bouton('revanche', 'Rejouer', { classe: 'principal' }),
     feuille: vue.detail === undefined ? '' : feuilleManche(p, vue.detail, resultats[vue.detail]),
   };
+}
+
+/** Avant la première manche : la table, avec chacun à sa place et le donneur en lumière. */
+function tableVide(p) {
+  const [bas, droite, haut, gauche] = ordreTable(p.sens);
+  const place = (j, cote) => `<b class="pastille place ${cote} e${equipeDe(j)}${j === p.donneur ? ' ici' : ''}" data-j="${j}"><span class="nom">${h(p.joueurs[j])}</span></b>`;
+  return `<div class="vide">
+    <div class="table">${place(haut, 'haut')}${place(gauche, 'gauche')}<i aria-hidden="true">♦\uFE0E</i>${place(droite, 'droite')}${place(bas, 'bas')}</div>
+    <p class="secret">${h(p.joueurs[p.donneur])} distribue en premier.<br>Ensuite : ${tour(p).slice(1).map((j) => h(p.joueurs[j])).join(', ')}.</p>
+    <p class="aide">Vous n’êtes pas assis comme ça ? Touche « Modifier ».</p></div>`;
 }
 
 /** Détail d'une manche, avec « Modifier » et « Supprimer ». */
@@ -416,8 +427,6 @@ function afficher() {
     if (ecran === dernier || (zone !== 'corps' && zone !== 'feuille')) appliquer($(zone), t);
     else $(zone).replaceChildren(...t.childNodes);
   }
-  if (ecran !== dernier) $('corps').scrollTop = 0;
-  dernier = ecran;
   $('app').dataset.vue = vue.nom;
   $('app').inert = Boolean(v.feuille);
   const actif = vue.nom === 'nouvelle' ? 'partie' : vue.nom;
@@ -425,6 +434,10 @@ function afficher() {
   $('onglets').innerHTML = [['partie', 'Partie'], ['historique', 'Historique'], ['regles', 'Règles']].map(([n, t]) =>
     `<button type="button" data-a="onglet" data-v="${n}"${actif === n ? ' aria-current="page"' : ''}>
       <svg viewBox="0 0 24 24" aria-hidden="true">${ICONES[n]}</svg>${t}</button>`).join('');
+  // Une partie s'ouvre sur sa dernière manche ; on remonte pour voir les précédentes.
+  // À faire en dernier : la barre d'onglets change la hauteur de la liste.
+  if (ecran !== dernier) $('corps').scrollTop = vue.nom === 'partie' ? $('corps').scrollHeight : 0;
+  dernier = ecran;
 }
 
 function aller(nom) {
@@ -518,9 +531,13 @@ const SAISIE = {
 };
 
 function saisir(action, valeur) {
-  SAISIE[action](etat.brouillon.manche, valeur);
+  const { etape = 0, manche } = etat.brouillon;
+  SAISIE[action](manche, valeur);
   enregistrer();
   afficher();
+  const nouvelle = etat.brouillon.etape ?? 0;
+  if (nouvelle !== etape) glisserPage(nouvelle > etape ? 1 : -1);
+  if (action === 'mult' && manche.mult > 1) tamponner(document.querySelector(`[data-a=mult][data-v="${valeur}"]`));
 }
 
 const ACTIONS = {
@@ -538,14 +555,10 @@ const ACTIONS = {
     aller('nouvelle');
   },
   hasard: () => {
-    formPartie.joueurs = melanger(formPartie.joueurs);
+    const origine = melanger([0, 1, 2, 3]);
+    formPartie.joueurs = origine.map((i) => formPartie.joueurs[i]);
     afficher();
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    // Petit effet, pour voir que le tirage a eu lieu même si les équipes sont les mêmes.
-    $('corps').querySelectorAll('[data-i=joueur]').forEach((c, i) => c.animate(
-      [{ transform: 'rotateX(90deg)', opacity: 0 }, { transform: 'none', opacity: 1 }],
-      { duration: 260, delay: i * 90, fill: 'backwards', easing: 'ease-out' },
-    ));
+    echangerNoms(origine);
   },
   donneur: (v) => { formPartie.donneur = v === 'hasard' ? null : Number(v); afficher(); },
   sens: () => { formPartie.sens *= -1; afficher(); },
@@ -566,6 +579,7 @@ const ACTIONS = {
     formPartie = null;
     enregistrer();
     aller('partie');
+    if (!f.id && f.donneur === null) tirerDonneur(ordreTable(f.sens), donneur);
   },
 
   ajouter: () => ouvrirManche(null),
@@ -599,12 +613,17 @@ const ACTIONS = {
     const { partie: id, index, manche } = etat.brouillon;
     if (probleme(manche)) return;
     const p = partie(id);
+    const avant = etatPartie(p);
     if (index === null) {
       p.manches.push(manche);
       p.donneur = donneurSuivant(manche.donneur ?? p.donneur, p.sens);
     } else p.manches[index] = manche;
     p.maj = Date.now();
     fermerManche();
+    const apres = etatPartie(p);
+    compterScores(avant.totaux, apres.totaux, p.cible);
+    if (index === null) distribuerManche();
+    if (avant.gagnant === null && apres.gagnant !== null) feterVictoire();
   },
 
   ouvrir: (v) => { etat.courante = v; enregistrer(); aller('partie'); },

@@ -24,6 +24,8 @@
   --bas: env(safe-area-inset-bottom, 0px);
   --serif: ui-serif, "New York", Georgia, serif;
   --r: 14px;
+  --sortie: cubic-bezier(0.23, 1, 0.32, 1);
+  --tiroir: cubic-bezier(0.32, 0.72, 0, 1);
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 [hidden] { display: none !important; }
@@ -47,7 +49,7 @@ body {
 #tete { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 12px; padding: 4px 16px 10px; flex: none; }
 #tete > :nth-child(3) { grid-column: 1 / -1; margin-top: 4px; }
 #corps {
-  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
+  flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none;
   padding: 6px 16px 14px; display: flex; flex-direction: column; gap: 16px;
 }
 #corps > * { flex: none; }
@@ -58,7 +60,7 @@ body {
 h1 { font: 600 24px/44px var(--serif); min-width: 0; }
 .nom { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .aide { color: var(--doux); font-size: 15px; }
-.vide { color: var(--doux); margin: auto; text-align: center; max-width: 24ch; }
+.vide { color: var(--doux); margin: auto; text-align: center; max-width: 300px; }
 .note { background: var(--carte); border-radius: var(--r); padding: 12px 14px; font-size: 15px; color: var(--doux); }
 .note b { color: var(--texte); }
 .ok { color: var(--ok); }
@@ -77,7 +79,7 @@ h1 { font: 600 24px/44px var(--serif); min-width: 0; }
 
 /* Boutons. La graisse ne change jamais à l'appui, sinon le texte bouge. */
 button, input, select { font: inherit; color: inherit; border: 0; border-radius: var(--r); min-width: 0; }
-button, select { background: var(--touche); height: 46px; padding: 0 8px; font-weight: 550; transition: background-color .12s, color .12s, transform .12s; }
+button, select { background: var(--touche); height: 46px; padding: 0 8px; font-weight: 550; transition: background-color .12s, color .12s, transform .14s var(--sortie); }
 button { cursor: pointer; }
 button:active { transform: scale(.96); }
 button:disabled { opacity: .4; }
@@ -199,7 +201,24 @@ input::placeholder { color: #9dbcab; }
 .donne { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; height: 44px; margin-bottom: 6px; }
 .donne > .nom { line-height: 32px; }
 .donne .lien { font-size: 15px; }
-.vide p + p { margin-top: 10px; }
+
+/* La table, avant la première manche */
+.vide .table { display: grid; grid-template-columns: 96px 76px 96px; grid-template-rows: 40px 84px 40px; place-items: center; margin-bottom: 18px; justify-content: center; }
+.table::before { content: ""; grid-area: 1 / 1 / 4 / 4; width: 150px; height: 118px; border-radius: 50%; background: var(--carte); box-shadow: inset 0 0 0 2px rgb(255 208 92 / .35); }
+.table i { grid-area: 2 / 2; font-style: normal; font-size: 26px; color: var(--dore); }
+.place { max-width: 100%; color: #fff; font-size: 15px; line-height: 24px; padding: 4px 11px; z-index: 1; transition: box-shadow .1s; }
+.haut { grid-area: 1 / 1 / 2 / 4; } .bas { grid-area: 3 / 1 / 4 / 4; }
+.gauche { grid-area: 2 / 1; } .droite { grid-area: 2 / 3; }
+.place.ici, .place.lumiere { box-shadow: 0 0 0 3px var(--dore), 0 0 22px rgb(255 208 92 / .65); }
+.tirage .place.ici:not(.lumiere) { box-shadow: none; }
+.secret { transition: opacity .2s; }
+.tirage .secret { opacity: 0; }
+.vide .aide { margin-top: 10px; }
+
+/* Victoire */
+.pluie { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.pluie span { position: absolute; top: 0; color: var(--texte); }
+.pluie .rouge { color: #ff6b6f; }
 
 /* Partie en cours */
 .scores { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: var(--ivoire); color: var(--encre); border-radius: 22px; padding: 14px 0 12px; box-shadow: var(--ombre); position: relative; }
@@ -210,7 +229,7 @@ input::placeholder { color: #9dbcab; }
 .total { display: block; font: 600 clamp(46px, 16vw, 66px)/1.12 var(--serif); font-variant-numeric: tabular-nums; }
 .derriere .total { color: #8d9183; }
 .jauge { display: block; height: 5px; border-radius: 3px; background: #e3d8bf; overflow: hidden; margin: 4px 0 6px; }
-.jauge i { display: block; height: 100%; border-radius: 2px; background: var(--eq); transition: width .3s; }
+.jauge i { display: block; height: 100%; background: var(--eq); transform-origin: left; }
 .equipe small { display: block; font-size: 13px; line-height: 17px; min-height: 17px; color: var(--encre-douce); }
 
 .carte {
@@ -242,7 +261,7 @@ input::placeholder { color: #9dbcab; }
 .feuille {
   position: fixed; inset: auto 0 calc(-1 * var(--manque, 0px)); max-width: 560px; margin: 0 auto; max-height: 88%; overflow-y: auto;
   background: var(--panneau); border-radius: 26px 26px 0 0; padding: 18px 16px calc(var(--bas) + 16px);
-  display: grid; gap: 16px; animation: feuille .24s cubic-bezier(.2, .8, .2, 1);
+  display: grid; gap: 16px; animation: feuille .32s var(--tiroir);
 }
 .entete { display: grid; grid-template-columns: 46px 1fr auto; gap: 12px; align-items: center; }
 .entete > div { min-width: 0; }
@@ -283,4 +302,9 @@ nav button[aria-current] { color: var(--dore); }
 .hasard { display: flex; align-items: center; justify-content: center; gap: 10px; }
 nav svg, .hasard svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
-@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+/* « Réduire les animations » : plus aucun mouvement, seulement des fondus. */
+@media (prefers-reduced-motion: reduce) {
+  .feuille { animation-name: voile; }
+  button { transition: background-color .12s, color .12s; }
+  button:active { transform: none; }
+}
