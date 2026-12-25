@@ -27,6 +27,14 @@ export function melanger(liste) {
 /** Équipe (0 ou 1) d'un joueur (0 à 3). */
 export const equipeDe = (joueur) => (joueur < 2 ? 0 : 1);
 
+/** Ordre de distribution : les partenaires se font face, donc les équipes alternent. */
+export const ordreTable = (sens) => (sens === -1 ? [0, 3, 1, 2] : [0, 2, 1, 3]);
+
+export function donneurSuivant(donneur, sens) {
+  const ordre = ordreTable(sens);
+  return ordre[(ordre.indexOf(donneur) + 1) % 4];
+}
+
 /**
  * Calcul d'une manche, du point de vue preneur (P) / défense (D).
  *
@@ -121,6 +129,7 @@ export function calculer({
 }
 
 export const nouvelleManche = () => ({
+  donneur: null, // 0 à 3, celui qui a distribué
   preneur: null, // 0 à 3
   couleur: null,
   contrat: null,

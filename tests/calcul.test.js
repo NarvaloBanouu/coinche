@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  arrondi, calculer, calculerManche, convertir258, equipeAnnonces, etatPartie, melanger, nouvelleManche, probleme,
+  arrondi, calculer, calculerManche, convertir258, donneurSuivant, equipeAnnonces, equipeDe, etatPartie, melanger, nouvelleManche, probleme,
 } from '../js/calcul.js';
 import { CARTES, DERNIER_PLI } from '../js/config.js';
 import { charger, lireExport } from '../js/stockage.js';
@@ -178,4 +178,23 @@ test('équipes au hasard : personne ne manque, chaque équipe a la même chance'
     partenaires[l[l.indexOf('A') ^ 1]]++; // le voisin dans la même équipe
   }
   for (const n of Object.values(partenaires)) assert.ok(Math.abs(n - 10000) < 500, JSON.stringify(partenaires));
+});
+
+test('distribution : chacun son tour, les équipes alternent', () => {
+  for (const sens of [1, -1]) {
+    const tour = [2];
+    while (tour.length < 5) tour.push(donneurSuivant(tour.at(-1), sens));
+    assert.deepEqual([...tour.slice(0, 4)].sort(), [0, 1, 2, 3]);
+    assert.equal(tour[4], tour[0]);
+    for (let i = 0; i < 4; i++) assert.notEqual(equipeDe(tour[i]), equipeDe(tour[i + 1]));
+  }
+  assert.notEqual(donneurSuivant(0, 1), donneurSuivant(0, -1));
+});
+
+test('parties sans donneur : un donneur valable est choisi, le reste est intact', () => {
+  const p = { id: 'a', date: 1, cible: 1000, joueurs: ['A', 'B', 'C', 'D'], manches: [manche()] };
+  const [lue] = lireExport(JSON.stringify({ appli: 'coinche', version: 1, parties: [p] }));
+  assert.ok([0, 1, 2, 3].includes(lue.donneur));
+  assert.equal(lue.manches[0].donneur, null);
+  assert.deepEqual(calculerManche(lue.manches[0]).points, [190, 70]);
 });

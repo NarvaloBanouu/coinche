@@ -78,6 +78,9 @@ function nettoyerPartie(p) {
   return {
     id: p.id, date: p.date, maj: entier(p.maj, 0, Infinity) ? p.maj : p.date,
     joueurs: p.joueurs.map((j) => String(j).slice(0, 20)), cible: p.cible, manches,
+    // Qui distribue la prochaine manche. Tiré au sort pour les parties d'avant cette fonction.
+    donneur: entier(p.donneur, 0, 3) ? p.donneur : Math.floor(Math.random() * 4),
+    sens: p.sens === -1 ? -1 : 1,
   };
 }
 
@@ -99,6 +102,7 @@ function nettoyerManche(m) {
     if (!bon) return null;
     const propre = {};
     for (const cle of Object.keys(nouvelleManche())) propre[cle] = m[cle];
+    propre.donneur = entier(m.donneur, 0, 3) ? m.donneur : null;
     propre.plis = plis;
     propre.annonces = annonces;
     propre.carre8 = m.carre8 === true;

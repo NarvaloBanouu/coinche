@@ -1,7 +1,7 @@
 // Affichage et actions. Les règles et le calcul sont dans config.js et calcul.js.
 import { ANNONCES, CARTES, COULEURS, DERNIER_PLI, REGLES } from './config.js';
 import {
-  calculerManche, equipeAnnonces, equipeDe, estContratTousPlis, etatPartie, melanger, nouvelleManche, plisEquipe, probleme, valeurAnnonce,
+  calculerManche, donneurSuivant, equipeAnnonces, equipeDe, estContratTousPlis, etatPartie, melanger, nouvelleManche, ordreTable, plisEquipe, probleme, valeurAnnonce,
 } from './calcul.js';
 import { charger, exporter, fusionner, lireExport, sauver } from './stockage.js';
 
@@ -44,6 +44,15 @@ const nomContrat = (c) => (c === 'capot' ? 'Capot' : c === 'generale' ? 'Génér
 const nomMult = (m) => (m === 1 ? '' : m === REGLES.coinche ? 'Coinché' : 'Surcoinché');
 const deuxNoms = (p, e) => `<span class="nom">${h(p.joueurs[e * 2])}</span><span class="nom">${h(p.joueurs[e * 2 + 1])}</span>`;
 
+const pastille = (p, j) => `<b class="pastille e${equipeDe(j)}">${h(p.joueurs[j])}</b>`;
+
+/** Les 4 joueurs dans l'ordre de distribution, à partir de celui qui distribue. */
+function tour(p) {
+  const ordre = [p.donneur];
+  while (ordre.length < 4) ordre.push(donneurSuivant(ordre.at(-1), p.sens));
+  return ordre;
+}
+
 /** Le contrat, dessiné comme une petite carte à jouer. */
 const carte = (m) => `<span class="carte${COULEURS[m.couleur].rouge ? ' rouge' : ''}">
   <b>${m.contrat === 'generale' ? 'Gén.' : nomContrat(m.contrat)}</b><i>${COULEURS[m.couleur].signe}</i></span>`;
@@ -85,9 +94,13 @@ function vuePartie() {
     tete: `<h1>Partie en ${p.cible}</h1>${bouton('reglages', 'Modifier', { classe: 'lien' })}
       <div class="scores">${equipe(0)}${equipe(1)}</div>`,
     corps: message + (lignes ? `<ol class="manches">${lignes}</ol>`
-      : '<p class="vide">Jouez la première manche, puis ajoute-la ici.</p>'),
+      : `<div class="vide"><p>${pastille(p, p.donneur)} distribue en premier.</p>
+        <p>Ensuite : ${tour(p).slice(1).map((j) => h(p.joueurs[j])).join(', ')}.</p>
+        <p class="aide">Vous n’êtes pas assis dans cet ordre ? Touche « Modifier ».</p></div>`),
     pied: gagnant === null
-      ? bouton('ajouter', 'Ajouter une manche', { classe: 'principal' })
+      ? `<div class="donne"><span class="nom">${pastille(p, p.donneur)} distribue</span>
+          ${bouton('passe', 'Tous ont passé', { classe: 'lien', label: 'Tous ont passé, donneur suivant' })}</div>`
+        + bouton('ajouter', 'Ajouter une manche', { classe: 'principal' })
       : bouton('revanche', 'Rejouer', { classe: 'principal' }),
     feuille: vue.detail === undefined ? '' : feuilleManche(p, vue.detail, resultats[vue.detail]),
   };
@@ -101,7 +114,8 @@ function feuilleManche(p, i, r) {
   return `<button type="button" class="voile" data-a="fermerDetail" data-v="" aria-label="Fermer"></button>
     <section class="feuille" role="dialog" aria-modal="true" aria-label="Manche ${i + 1}">
       <div class="entete">${carte(m)}<div><h2>Manche ${i + 1}</h2>
-        <p>${h(p.joueurs[m.preneur])}${m.mult > 1 ? `, ${nomMult(m.mult).toLowerCase()}` : ''}</p></div>
+        <p>${h(p.joueurs[m.preneur])}${m.mult > 1 ? `, ${nomMult(m.mult).toLowerCase()}` : ''}</p>
+        ${m.donneur === null ? '' : `<p>Distribué par ${h(p.joueurs[m.donneur])}</p>`}</div>
         ${bouton('fermerDetail', 'Fermer', { classe: 'lien' })}</div>
       <p class="${r.reussi ? 'ok' : 'ko'}">${h(r.raison)}</p>
       <div class="deux">${colonne(0)}${colonne(1)}</div>
@@ -122,6 +136,8 @@ function vueNouvelle() {
   formPartie ??= {
     joueurs: [...(etat.parties[0]?.joueurs ?? ['', '', '', ''])],
     cible: etat.parties[0]?.cible ?? REGLES.scoresCibles[0],
+    donneur: null, // null : tirage au sort
+    sens: etat.parties[0]?.sens ?? 1,
   };
   const f = formPartie;
   const champ = (j) => `<input type="text" data-i="joueur" data-v="${j}" value="${h(f.joueurs[j])}" maxlength="20"
@@ -131,14 +147,18 @@ function vueNouvelle() {
     tete: `<h1>${f.id ? 'Modifier la partie' : 'Nouvelle partie'}</h1>
       ${f.id || partieVue() ? bouton('retour', 'Annuler', { classe: 'lien' }) : ''}`,
     // Une fois des manches jouées, les équipes ne changent plus : les scores leur appartiennent.
-    corps: `${equipe(0)}${equipe(1)}
+    corps: `${aideInstallation()}${equipe(0)}${equipe(1)}
       ${partie(f.id)?.manches.length ? '' : bouton('hasard', `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONES.hasard}</svg>Équipes au hasard`,
     { classe: 'hasard', off: f.joueurs.filter((n) => n.trim()).length < 3 })}
       ${groupe('Score à atteindre', `<div class="choix">${REGLES.scoresCibles.map((s) =>
     bouton('cible', s, { valeur: s, actif: f.cible === s })).join('')}</div>
         <label class="libre">Autre score <input type="text" inputmode="numeric" data-i="cible" data-v="" maxlength="5"
           value="${REGLES.scoresCibles.includes(f.cible) ? '' : h(f.cible ?? '')}" placeholder="1500"></label>`)}
-      ${aideInstallation()}`,
+      ${groupe(f.id ? 'Qui distribue la prochaine manche ?' : 'Qui distribue en premier ?', `
+        <div class="quatre">${ordreTable(f.sens).map((j) => bouton('donneur', `<span class="nom">${h(f.joueurs[j].trim() || `Joueur ${j + 1}`)}</span>`,
+    { valeur: j, actif: f.donneur === j, classe: `e${equipeDe(j)}` })).join('')}</div>
+        <div class="${f.id ? 'un' : 'deux'}">${f.id ? '' : bouton('donneur', 'Au hasard', { valeur: 'hasard', actif: f.donneur === null })}
+          ${bouton('sens', 'Changer de sens')}</div>`)}`,
     pied: bouton('commencer', f.id ? 'Enregistrer' : 'Commencer', { classe: 'principal', off: !f.cible }),
   };
 }
@@ -153,7 +173,7 @@ function vueManche() {
   const m = b.manche;
   const etape = contratPret(m) && b.etape ? 1 : 0;
   const titre = etape === 0
-    ? (b.index === null ? `Manche ${p.manches.length + 1}` : `Modifier la manche ${b.index + 1}`)
+    ? (b.index === null ? `Manche ${p.manches.length + 1}<small class="nom">${h(p.joueurs[m.donneur ?? p.donneur])} distribue</small>` : `Modifier la manche ${b.index + 1}`)
     : `<span class="nom">${h(p.joueurs[m.preneur])}</span><span>· ${nomContrat(m.contrat)} ${signe(m.couleur)}${m.mult > 1 ? ` ×${m.mult}` : ''}</span>`;
   const manque = probleme(m);
   const bloque = etape === 0 ? !contratPret(m) || equipeAnnonces(m) === 'egalite' : manque !== null;
@@ -355,6 +375,8 @@ function vueRegles() {
         <li><b>Carré de 8</b> : annule toutes les annonces, pas la belote.</li>
         <li><b>Carré de 7</b> : on redistribue.</li>
       </ul>
+      <h2>Distribution</h2>
+      <p>Le premier donneur est tiré au sort, puis on tourne à chaque manche. Si tout le monde passe, le suivant distribue. Après un carré de 7, le même joueur redistribue.</p>
       <h2>Fin de partie</h2>
       <p>On finit la manche. L’équipe la plus haute au-dessus du score cible gagne. À égalité, on joue une manche de plus.</p>
     </article>`.replace(/ ([:;?!»])/g, '\u00A0$1');
@@ -424,7 +446,7 @@ function aller(nom) {
 
 function ouvrirManche(index) {
   const p = partieVue();
-  const manche = index === null ? nouvelleManche() : structuredClone(p.manches[index]);
+  const manche = index === null ? { ...nouvelleManche(), donneur: p.donneur } : structuredClone(p.manches[index]);
   etat.brouillon = { partie: p.id, index, etape: 0, manche, depart: JSON.stringify(manche) };
   enregistrer();
   aller('manche');
@@ -513,12 +535,12 @@ const ACTIONS = {
   nouvelle: () => { formPartie = null; aller('nouvelle'); },
   revanche: () => {
     const p = partieVue();
-    formPartie = { joueurs: [...p.joueurs], cible: p.cible };
+    formPartie = { joueurs: [...p.joueurs], cible: p.cible, donneur: null, sens: p.sens };
     aller('nouvelle');
   },
   reglages: () => {
     const p = partieVue();
-    formPartie = { id: p.id, joueurs: [...p.joueurs], cible: p.cible };
+    formPartie = { id: p.id, joueurs: [...p.joueurs], cible: p.cible, donneur: p.donneur, sens: p.sens };
     aller('nouvelle');
   },
   hasard: () => {
@@ -531,17 +553,20 @@ const ACTIONS = {
       { duration: 260, delay: i * 90, fill: 'backwards', easing: 'ease-out' },
     ));
   },
+  donneur: (v) => { formPartie.donneur = v === 'hasard' ? null : Number(v); afficher(); },
+  sens: () => { formPartie.sens *= -1; afficher(); },
   cible: (v) => { formPartie.cible = Number(v); afficher(); },
   commencer: () => {
     const f = formPartie;
     if (!f.cible) return;
     const joueurs = f.joueurs.map((n, i) => n.trim() || `Joueur ${i + 1}`);
     const maj = Date.now();
+    const donneur = f.donneur ?? Math.floor(Math.random() * 4);
     if (f.id) {
-      Object.assign(partie(f.id), { joueurs, cible: f.cible, maj });
+      Object.assign(partie(f.id), { joueurs, cible: f.cible, donneur, sens: f.sens, maj });
     } else {
       const id = `${maj.toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-      etat.parties.unshift({ id, date: maj, maj, joueurs, cible: f.cible, manches: [] });
+      etat.parties.unshift({ id, date: maj, maj, joueurs, cible: f.cible, donneur, sens: f.sens, manches: [] });
       etat.courante = id;
     }
     formPartie = null;
@@ -550,13 +575,22 @@ const ACTIONS = {
   },
 
   ajouter: () => ouvrirManche(null),
+  passe: () => {
+    const p = partieVue();
+    p.donneur = donneurSuivant(p.donneur, p.sens);
+    p.maj = Date.now();
+    enregistrer();
+    afficher();
+  },
   detail: (v) => { vue.detail = Number(v); afficher(); },
   fermerDetail: () => { delete vue.detail; afficher(); },
   modifier: (v) => ouvrirManche(Number(v)),
   supprimerManche: (v) => {
     if (!confirm(`Supprimer la manche ${Number(v) + 1} ? Les totaux seront recalculés.`)) return;
     const p = partieVue();
-    p.manches.splice(Number(v), 1);
+    const [retiree] = p.manches.splice(Number(v), 1);
+    // La dernière manche est annulée : c'est au même joueur de distribuer.
+    if (Number(v) === p.manches.length) p.donneur = retiree.donneur ?? p.donneur;
     p.maj = Date.now();
     enregistrer();
     aller('partie');
@@ -571,8 +605,10 @@ const ACTIONS = {
     const { partie: id, index, manche } = etat.brouillon;
     if (probleme(manche)) return;
     const p = partie(id);
-    if (index === null) p.manches.push(manche);
-    else p.manches[index] = manche;
+    if (index === null) {
+      p.manches.push(manche);
+      p.donneur = donneurSuivant(manche.donneur ?? p.donneur, p.sens);
+    } else p.manches[index] = manche;
     p.maj = Date.now();
     fermerManche();
   },
@@ -646,6 +682,7 @@ fichier.addEventListener('change', async () => {
   }
 });
 
+enregistrer();
 afficher();
 navigator.storage?.persist?.();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
