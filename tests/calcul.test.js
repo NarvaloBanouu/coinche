@@ -112,7 +112,7 @@ test('contrôle de la saisie', () => {
   assert.equal(probleme(nouvelleManche()), 'Choisis le preneur');
   assert.equal(probleme(manche()), null);
   assert.match(probleme(manche({ plis: { equipe: 0, points: 163, base: 162 } })), /Maximum 162/);
-  assert.match(probleme(manche({ contrat: 'capot' })), /capot/);
+  assert.match(probleme(manche({ contrat: 'capot' })), /Capot réussi/);
 });
 
 test('fin de partie : la plus haute gagne, égalité = une manche de plus', () => {

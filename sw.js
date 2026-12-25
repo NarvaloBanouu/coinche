@@ -1,6 +1,6 @@
 // Mode hors ligne : tout est copié sur le téléphone à la première ouverture.
 // À chaque modification de l'appli, augmenter VERSION.
-const VERSION = 3;
+const VERSION = 4;
 const CACHE = `coinche-v${VERSION}`;
 const FICHIERS = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
