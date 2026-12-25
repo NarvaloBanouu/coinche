@@ -70,7 +70,7 @@ function vuePartie() {
       ${carte(m)}
       <span class="quoi"><b class="nom">${h(p.joueurs[m.preneur])}</b>
         <small class="${r.reussi ? 'ok' : 'ko'}">${r.reussi ? 'Réussi' : 'Chuté'}${m.mult > 1 ? `<em> · ${nomMult(m.mult)}</em>` : ''}</small></span>
-      <span class="pts e0">${r.points[0]}</span><span class="pts e1">${r.points[1]}</span>
+      ${[0, 1].map((e) => `<span class="pts e${e}${r.points[e] ? '' : ' zero'}">${r.points[e]}</span>`).join('')}
     </button></li>`;
   }).reverse().join('');
 
