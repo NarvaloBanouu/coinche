@@ -87,9 +87,17 @@ fieldset > legend + * { margin-top: 0; }
 .plis small { color: var(--doux); min-height: 1.3em; text-align: center; }
 .plis small:empty { display: none; }
 
-.annonces button { display: flex; justify-content: space-between; align-items: center; gap: 6px; text-align: left; font-size: 15px; }
-.choisies { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.choisies button { background: none; border-color: var(--texte); min-height: 44px; font-size: 15px; }
+.equipes button { font-size: 15px; line-height: 1.25; padding: 6px 4px; }
+.annonces { background: var(--carte); border-radius: 14px; padding: 12px; display: grid; gap: 8px; }
+.annonces h3 { font-size: 15px; font-weight: 600; color: var(--doux); }
+.annonces .grille + .bilan { margin-top: 2px; }
+.annonces .grille button { padding: 6px 2px; line-height: 1.2; }
+.suite { display: grid; grid-template-columns: 1fr 52px 32px 52px; align-items: center; }
+.suite small { color: var(--doux); font-size: 15px; margin-left: 4px; }
+.suite button { font-size: 22px; }
+.suite output { text-align: center; font-weight: 600; color: var(--doux); font-variant-numeric: tabular-nums; }
+.suite.choisi span, .suite.choisi output { color: var(--eq, var(--texte)); font-weight: 650; }
+.bilan { text-align: center; font-size: 15px; }
 
 /* Pied : bouton principal sous le pouce */
 .pied { position: sticky; bottom: calc(var(--bas) + 56px); margin-top: auto; padding: 12px 0; background: linear-gradient(transparent, var(--fond) 12px); }

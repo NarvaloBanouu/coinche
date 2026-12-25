@@ -142,7 +142,7 @@ export function probleme(manche) {
   if (m.contrat === null) return 'Choisis le contrat';
   if (estContratTousPlis(m.contrat)) {
     return m.annonceReussie === null
-      ? `Indique si ${m.contrat === 'capot' ? 'le capot' : 'la générale'} est fait${m.contrat === 'capot' ? '' : 'e'}`
+      ? (m.contrat === 'capot' ? 'Indique si le capot est réussi ou chuté' : 'Indique si la générale est réussie ou chutée')
       : null;
   }
   if (m.tousPlis !== null) return null;

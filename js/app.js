@@ -158,8 +158,11 @@ function vueManche() {
   ];
 
   if (tousPlis) {
-    const quoi = m.contrat === 'capot' ? 'Le preneur a fait les 8 plis ?' : 'Un seul joueur a fait les 8 plis ?';
-    blocs.push(groupe(quoi, `<div class="grille n2">${[[1, 'Oui'], [0, 'Non']].map(([v, t]) =>
+    const capot = m.contrat === 'capot';
+    const choix = capot
+      ? [[1, 'Réussi<small>8 plis pour le preneur</small>'], [0, 'Chuté<small>au moins 1 pli perdu</small>']]
+      : [[1, 'Réussie<small>8 plis à lui tout seul</small>'], [0, 'Chutée<small>tous les autres cas</small>']];
+    blocs.push(groupe(capot ? 'Résultat du capot' : 'Résultat de la générale', `<div class="grille n2">${choix.map(([v, t]) =>
       bouton('annonceReussie', t, { valeur: v, actif: m.annonceReussie === Boolean(v) })).join('')}</div>`));
   } else {
     blocs.push(groupe('Points aux plis', `
@@ -181,22 +184,10 @@ function vueManche() {
           <output>${m.belotes[e]}</output>
           ${bouton('beloteTA', '+', { valeur: `${e},1`, off: m.belotes[0] + m.belotes[1] >= 4, label: `Belote en plus, ${nomEquipe(p, e)}` })}
         </div>`)
-      : parEquipe((e) => bouton('belote', h(nomEquipe(p, e)), { valeur: e, actif: m.belotes[e] === 1, classe: `e${e}` }))));
+      : choixEquipe('belote', p, m.belotes[0] ? 0 : m.belotes[1] ? 1 : null)));
   }
 
-  const a = m.annonces;
-  blocs.push(groupe('Annonces', `
-    ${m.carre8 ? '' : `${parEquipe((e) => bouton('annonceEquipe', h(nomEquipe(p, e)), { valeur: e, actif: a.equipe === e, classe: `e${e}` }))}
-      ${a.equipe === null ? '<p class="aide">Choisis l’équipe qui a la plus forte annonce : elle seule marque.</p>' : `
-        <div class="grille n2 annonces">${Object.keys(ANNONCES).filter((id) => valeurAnnonce(id, m.couleur)).map((id) =>
-    bouton('annonce', `${ANNONCES[id].nom} <b>${valeurAnnonce(id, m.couleur)}</b>`, { valeur: id })).join('')}</div>
-        ${a.liste.length ? `<ul class="choisies">${a.liste.map((id, i) => `<li>${bouton('annonceRetire',
-    `${ANNONCES[id].nom} <b>${valeurAnnonce(id, m.couleur)}</b> ✕`, { valeur: i, label: `Retirer ${ANNONCES[id].nom}` })}</li>`).join('')}</ul>`
-    : '<p class="aide">Touche une annonce pour l’ajouter, plusieurs fois si besoin.</p>'}`}`}
-    <div class="grille n${nouvelle ? 2 : 1}">
-      ${bouton('carre8', 'Carré de 8<small>annonces annulées</small>', { actif: m.carre8 })}
-      ${nouvelle ? bouton('carre7', 'Carré de 7<small>on redistribue</small>') : ''}
-    </div>`));
+  blocs.push(groupe('Annonces', choixEquipe('annonceEquipe', p, m.annonces.equipe, m.carre8) + choixAnnonces(m, nouvelle)));
 
   return `
     <header><h1>${nouvelle ? `Manche ${p.manches.length + 1}` : `Modifier la manche ${b.index + 1}`}</h1>
@@ -204,6 +195,43 @@ function vueManche() {
     ${blocs.join('')}
     ${nouvelle ? '' : bouton('supprimerManche', 'Supprimer cette manche', { classe: 'danger' })}
     <div class="pied resultat" id="resultat">${resultat()}</div>`;
+}
+
+/** Équipe 1, aucune ou équipe 2 : le même choix pour la belote et les annonces. */
+function choixEquipe(action, p, choisie, sansAucune = false) {
+  const eq = (e) => bouton(action, `${h(p.joueurs[e * 2])}<br>${h(p.joueurs[e * 2 + 1])}`,
+    { valeur: e, actif: choisie === e, classe: `e${e}`, label: nomEquipe(p, e) });
+  return `<div class="grille n3 equipes">${eq(0)}${bouton(action, 'Aucune', { actif: choisie === null && !sansAucune })}${eq(1)}</div>`;
+}
+
+const SUITES = ['tierce', 'cinquante', 'cent'];
+const CARRES = { carreValets: 'Valets', carre9: '9', carreAs: 'As', carre10: '10', carreRois: 'Rois', carreDames: 'Dames' };
+const MAX_SUITES = 4;
+
+function choixAnnonces(m, nouvelle) {
+  const { equipe, liste } = m.annonces;
+  if (equipe === null && !m.carre8) return '';
+  const nombre = (id) => liste.filter((x) => x === id).length;
+  const total = m.carre8 ? 0 : liste.reduce((s, id) => s + valeurAnnonce(id, m.couleur), 0);
+  const suites = SUITES.map((id) => {
+    const { nom } = ANNONCES[id];
+    const n = nombre(id);
+    return `<div class="suite${n ? ' choisi' : ''}"><span>${nom} <small>${valeurAnnonce(id, m.couleur)}</small></span>
+      ${bouton('suite', '−', { valeur: `${id},-1`, off: !n || m.carre8, label: `${nom} en moins` })}
+      <output>${n}</output>
+      ${bouton('suite', '+', { valeur: `${id},1`, off: n >= MAX_SUITES || m.carre8, label: `${nom} en plus` })}</div>`;
+  }).join('');
+  const carres = Object.entries(CARRES).map(([id, nom]) => {
+    const points = valeurAnnonce(id, m.couleur);
+    return bouton('carre', `${nom}<small>${points}</small>`,
+      { valeur: id, actif: nombre(id) > 0, off: !points || m.carre8, label: `${ANNONCES[id].nom}, ${points} points` });
+  }).join('');
+  return `<div class="annonces e${equipe}">
+    <h3>Suites</h3>${suites}
+    <h3>Carrés</h3><div class="grille n4">${carres}
+      ${bouton('carre8', '8<small>annule</small>', { actif: m.carre8, label: 'Carré de 8, annule les annonces' })}
+      ${bouton('carre7', '7<small>redonne</small>', { off: !nouvelle, label: 'Carré de 7, on redistribue' })}</div>
+    <p class="bilan">${m.carre8 ? 'Carré de 8 : aucune annonce ne compte' : `Total des annonces : <b>${total}</b>`}</p></div>`;
 }
 
 function valeurPlis(m, e) {
@@ -349,14 +377,21 @@ const SAISIE = {
   annonceReussie: (m, v) => { m.annonceReussie = v === '1'; },
   base: (m, v) => { m.plis = { ...m.plis, points: null, base: Number(v) }; },
   tousPlis: (m, v) => { m.tousPlis = m.tousPlis === Number(v) ? null : Number(v); },
-  belote: (m, v) => { m.belotes = [0, 1].map((e) => (e === Number(v) && !m.belotes[e] ? 1 : 0)); },
+  belote: (m, v) => { m.belotes = [0, 1].map((e) => (v === String(e) ? 1 : 0)); },
   beloteTA: (m, v) => { const [e, n] = v.split(',').map(Number); m.belotes[e] += n; },
   annonceEquipe: (m, v) => {
-    const e = Number(v);
-    m.annonces = m.annonces.equipe === e ? { equipe: null, liste: [] } : { ...m.annonces, equipe: e };
+    if (v === '') { m.annonces = { equipe: null, liste: [] }; m.carre8 = false; } else m.annonces.equipe = Number(v);
   },
-  annonce: (m, v) => { m.annonces.liste.push(v); },
-  annonceRetire: (m, v) => { m.annonces.liste.splice(Number(v), 1); },
+  suite: (m, v) => {
+    const [id, n] = v.split(',');
+    if (n === '1') m.annonces.liste.push(id);
+    else m.annonces.liste.splice(m.annonces.liste.indexOf(id), 1);
+  },
+  // Un même carré n'existe qu'une fois dans le jeu.
+  carre: (m, v) => {
+    const { liste } = m.annonces;
+    m.annonces.liste = liste.includes(v) ? liste.filter((id) => id !== v) : [...liste, v];
+  },
   carre8: (m) => { m.carre8 = !m.carre8; },
 };
 
