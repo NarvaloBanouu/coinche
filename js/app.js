@@ -130,9 +130,13 @@ function vueManche() {
   const groupe = (titre, corps) => `<fieldset><legend>${titre}</legend>${corps}</fieldset>`;
   const parEquipe = (f) => `<div class="duo">${f(0)}${f(1)}</div>`;
 
+  // Un bouton par contrat courant, puis une liste à dérouler pour les plus hauts.
+  const { contratMin, contratMax, contratPas } = REGLES;
   const contrats = [];
-  for (let c = REGLES.contratMin; c <= 150; c += REGLES.contratPas) contrats.push(c);
-  const grand = typeof m.contrat === 'number' && m.contrat > 150;
+  for (let c = contratMin; c <= contratMax; c += contratPas) contrats.push(c);
+  const courants = contrats.filter((c) => c <= DERNIER_BOUTON);
+  const hauts = contrats.filter((c) => c > DERNIER_BOUTON);
+  const haut = hauts.includes(m.contrat);
 
   const blocs = [
     groupe('Preneur', `<div class="grille n2">${[0, 2, 1, 3].map((j) =>
@@ -141,13 +145,12 @@ function vueManche() {
     groupe('Couleur', `<div class="grille n6">${Object.entries(COULEURS).map(([id, c]) =>
       bouton('couleur', signe(id), { valeur: id, actif: m.couleur === id, label: c.nom })).join('')}</div>`),
 
-    groupe('Contrat', `<div class="grille n4">${contrats.map((c) =>
-      bouton('contrat', c, { valeur: c, actif: m.contrat === c })).join('')}</div>
-      <div class="compteur${grand ? ' choisi' : ''}">
-        ${bouton('contratPlus', '−', { valeur: -1, label: 'Contrat moins 10', off: !grand })}
-        <output>${grand ? m.contrat : 'Plus de 150'}</output>
-        ${bouton('contratPlus', '+', { valeur: 1, label: 'Contrat plus 10', off: m.contrat === REGLES.contratMax })}
-      </div>
+    groupe('Contrat', `<div class="grille n5">${courants.map((c) =>
+      bouton('contrat', c, { valeur: c, actif: m.contrat === c })).join('')}
+        <select data-i="contrat" class="${haut ? 'choisi' : ''}" aria-label="Contrat au-dessus de ${DERNIER_BOUTON}">
+          <option value="" ${haut ? '' : 'selected'} disabled>+ de ${DERNIER_BOUTON}</option>
+          ${hauts.map((c) => `<option ${m.contrat === c ? 'selected' : ''}>${c}</option>`).join('')}
+        </select></div>
       <div class="grille n2">
         ${bouton('contrat', 'Capot', { valeur: 'capot', actif: m.contrat === 'capot' })}
         ${bouton('contrat', 'Générale', { valeur: 'generale', actif: m.contrat === 'generale' })}
@@ -204,6 +207,7 @@ function choixEquipe(action, p, choisie, sansAucune = false) {
   return `<div class="grille n3 equipes">${eq(0)}${bouton(action, 'Aucune', { actif: choisie === null && !sansAucune })}${eq(1)}</div>`;
 }
 
+const DERNIER_BOUTON = 200;
 const SUITES = ['tierce', 'cinquante', 'cent'];
 const CARRES = { carreValets: 'Valets', carre9: '9', carreAs: 'As', carre10: '10', carreRois: 'Rois', carreDames: 'Dames' };
 const MAX_SUITES = 4;
@@ -367,12 +371,6 @@ const SAISIE = {
   preneur: (m, v) => { m.preneur = Number(v); },
   couleur: changerCouleur,
   contrat: (m, v) => { m.contrat = Number(v) || v; m.annonceReussie = null; },
-  contratPlus: (m, v) => {
-    const { contratPas, contratMax } = REGLES;
-    m.contrat = typeof m.contrat === 'number' && m.contrat > 150
-      ? Math.min(contratMax, m.contrat + Number(v) * contratPas) : 160;
-    m.annonceReussie = null;
-  },
   mult: (m, v) => { m.mult = Number(v); },
   annonceReussie: (m, v) => { m.annonceReussie = v === '1'; },
   base: (m, v) => { m.plis = { ...m.plis, points: null, base: Number(v) }; },
@@ -511,6 +509,12 @@ document.addEventListener('input', (e) => {
     document.getElementById('resultat').innerHTML = resultat();
     enregistrer();
   }
+});
+document.addEventListener('change', (e) => {
+  if (e.target.dataset?.i !== 'contrat') return;
+  SAISIE.contrat(etat.brouillon.manche, e.target.value);
+  enregistrer();
+  afficher();
 });
 document.addEventListener('focusin', (e) => { if (e.target.dataset?.i === 'plis') e.target.select(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input')) e.target.blur(); });

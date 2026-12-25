@@ -45,7 +45,7 @@ button {
 }
 button:active { filter: brightness(1.25); }
 button:disabled { opacity: .4; }
-button:focus-visible, input:focus-visible { outline: 3px solid var(--texte); outline-offset: 2px; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--texte); outline-offset: 2px; }
 button[aria-pressed=true] { background: var(--eq, var(--texte)); color: #0d1a15; font-weight: 650; }
 button[aria-pressed=true] .rouge { color: #b3261a; }
 button small { display: block; font-size: 13px; opacity: .8; }
@@ -66,7 +66,14 @@ fieldset > legend + * { margin-top: 0; }
 .duo, .n2 { grid-template-columns: 1fr 1fr; }
 .n3 { grid-template-columns: repeat(3, 1fr); }
 .n4 { grid-template-columns: repeat(4, 1fr); }
+.n5 { grid-template-columns: repeat(5, 1fr); }
 .n6 { grid-template-columns: repeat(6, 1fr); }
+select {
+  font: inherit; color: inherit; grid-column: span 2; min-width: 0; min-height: 48px; padding: 0 8px;
+  background: var(--touche); border: 1px solid transparent; border-radius: 12px;
+  -webkit-appearance: none; appearance: none; text-align: center; text-align-last: center;
+}
+select.choisi { background: var(--texte); color: #0d1a15; font-weight: 650; }
 .libre { display: flex; align-items: center; gap: 12px; color: var(--doux); }
 .libre input { width: 110px; color: var(--texte); }
 .signe { font-weight: 650; }
@@ -77,8 +84,6 @@ fieldset > legend + * { margin-top: 0; }
 
 .compteur { display: grid; grid-template-columns: 52px 1fr 52px; align-items: center; background: var(--carte); border-radius: 12px; }
 .compteur output { text-align: center; font-variant-numeric: tabular-nums; color: var(--eq, var(--doux)); font-weight: 600; }
-.compteur.choisi { background: var(--texte); }
-.compteur.choisi output { color: #0d1a15; }
 .compteur button { font-size: 22px; }
 
 .plis { display: grid; gap: 4px; font-size: 14px; align-content: end; }
