@@ -688,8 +688,27 @@ function remplirEcran() {
   if (manque > 0 && manque < 100) racine.setProperty('--manque', `${manque}px`);
 }
 
+/**
+ * Garde l'écran allumé tant que l'appli est affichée. Le téléphone annule la demande quand
+ * on quitte l'appli, et peut la refuser avant le premier appui : on redemande dans ces cas.
+ */
+let ecranAllume = null;
+let demandeEnCours = false;
+async function garderEcranAllume() {
+  if (ecranAllume || demandeEnCours || document.hidden || !navigator.wakeLock) return;
+  demandeEnCours = true;
+  try {
+    ecranAllume = await navigator.wakeLock.request('screen');
+    ecranAllume.addEventListener('release', () => { ecranAllume = null; });
+  } catch { /* refusé : nouvel essai au prochain appui */ }
+  demandeEnCours = false;
+}
+document.addEventListener('visibilitychange', garderEcranAllume);
+document.addEventListener('click', garderEcranAllume);
+
 enregistrer();
 afficher();
+garderEcranAllume();
 remplirEcran();
 addEventListener('resize', remplirEcran);
 navigator.storage?.persist?.();
