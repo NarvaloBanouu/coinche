@@ -18,7 +18,7 @@ const DERNIER_BOUTON = 200;
 const MAX_SUITES = 4;
 const SUITES = ['tierce', 'cinquante', 'cent'];
 const CARRES = { carreValets: 'Valets', carre9: '9', carreAs: 'As', carre10: '10', carreRois: 'Rois', carreDames: 'Dames' };
-const ETAPES = ['Contrat', 'Plis', 'Bonus'];
+const ETAPES = ['Contrat', 'Plis'];
 
 // ---------- Outils ----------
 
@@ -143,7 +143,7 @@ function vueNouvelle() {
   };
 }
 
-// ---------- Écran : saisie d'une manche, en 3 étapes ----------
+// ---------- Écran : saisie d'une manche, en 2 étapes ----------
 
 const contratPret = (m) => m.preneur !== null && m.couleur !== null && m.contrat !== null;
 
@@ -151,22 +151,22 @@ function vueManche() {
   const b = etat.brouillon;
   const p = partie(b.partie);
   const m = b.manche;
-  const etape = contratPret(m) ? b.etape ?? 0 : 0;
+  const etape = contratPret(m) && b.etape ? 1 : 0;
   const titre = etape === 0
     ? (b.index === null ? `Manche ${p.manches.length + 1}` : `Modifier la manche ${b.index + 1}`)
     : `<span class="nom">${h(p.joueurs[m.preneur])}</span><span>· ${nomContrat(m.contrat)} ${signe(m.couleur)}${m.mult > 1 ? ` ×${m.mult}` : ''}</span>`;
   const manque = probleme(m);
   const bloque = etape === 0 ? !contratPret(m) : manque !== null;
-  const texte = bloque ? manque : etape < 2 ? 'Suivant' : 'Enregistrer la manche';
+  const texte = bloque ? manque : etape === 0 ? 'Suivant' : 'Enregistrer la manche';
 
   return {
     cle: etape,
     tete: `<h1 class="titre">${titre}</h1>${bouton('annulerManche', 'Annuler', { classe: 'lien' })}
       <div class="choix etapes">${ETAPES.map((t, i) =>
     bouton('etape', t, { valeur: i, actif: etape === i, off: i > 0 && !contratPret(m) })).join('')}</div>`,
-    corps: [etapeContrat, etapePlis, etapeBonus][etape](p, m, b.index === null),
+    corps: etape === 0 ? etapeContrat(p, m) + bonus(p, m, b.index === null) : etapePlis(p, m),
     pied: (etape ? resultat(p, m, manque) : '')
-      + bouton(etape < 2 ? 'suivant' : 'validerManche', texte, { classe: 'principal', off: bloque }),
+      + bouton(etape === 0 ? 'suivant' : 'validerManche', texte, { classe: 'principal', off: bloque }),
   };
 }
 
@@ -178,7 +178,7 @@ function etapeContrat(p, m) {
   const haut = hauts.includes(m.contrat);
   const valeur = (c) => bouton('contrat', nomContrat(c), { valeur: c, actif: m.contrat === c });
 
-  return groupe('Qui prend ?', `<div class="deux">${[0, 2, 1, 3].map((j) =>
+  return groupe('Qui prend ?', `<div class="quatre">${[0, 1, 2, 3].map((j) =>
     bouton('preneur', `<span class="nom">${h(p.joueurs[j])}</span>`, { valeur: j, actif: m.preneur === j, classe: `e${equipeDe(j)}` })).join('')}</div>`)
     + groupe('Couleur', `<div class="six">${Object.entries(COULEURS).map(([id, c]) =>
       bouton('couleur', signe(id), { valeur: id, actif: m.couleur === id, label: c.nom })).join('')}</div>`)
@@ -234,16 +234,19 @@ const compteur = (action, cle, n, nom, { moins, plus }) => `<div class="compteur
   ${bouton(action, '−', { valeur: `${cle},-1`, off: !moins, label: `${nom} en moins` })}<output>${n}</output>
   ${bouton(action, '+', { valeur: `${cle},1`, off: !plus, label: `${nom} en plus` })}</div>`;
 
-function etapeBonus(p, m, nouvelle) {
-  let belote = '';
+/** Belote et annonces. La zone belote garde la même hauteur à toutes les couleurs. */
+function bonus(p, m, nouvelle) {
+  let belote;
   if (m.couleur === 'ta') {
     const reste = m.belotes[0] + m.belotes[1] < 4;
-    belote = groupe('Belotes', `<div class="deux">${[0, 1].map((e) => `<div class="tuile e${e}">
+    belote = `<div class="deux">${[0, 1].map((e) => `<div class="tuile e${e}">
       <span class="nom">${h(nomEquipe(p, e))}</span>
-      ${compteur('beloteTA', e, m.belotes[e], `Belote, ${nomEquipe(p, e)}`, { moins: m.belotes[e], plus: reste })}</div>`).join('')}</div>`);
-  } else if (m.couleur !== 'sa') {
+      ${compteur('beloteTA', e, m.belotes[e], `Belote, ${nomEquipe(p, e)}`, { moins: m.belotes[e], plus: reste })}</div>`).join('')}</div>`;
+  } else if (m.couleur === 'sa') {
+    belote = '<p class="sans">Pas de belote à sans atout</p>';
+  } else {
     const b = m.belotes[0] ? 0 : m.belotes[1] ? 1 : null;
-    belote = groupe('Belote', choixEquipe('belote', p, b, b === null));
+    belote = choixEquipe('belote', p, b, b === null);
   }
 
   const { equipe, liste } = m.annonces;
@@ -263,7 +266,7 @@ function etapeBonus(p, m, nouvelle) {
   }).join('');
   const bilan = m.carre8 ? 'Carré de 8 : rien ne compte' : equipe === null ? '' : `${total} points`;
 
-  return belote + groupe(`Annonces <small>${bilan}</small>`, `${choixEquipe('annonceEquipe', p, equipe, equipe === null)}
+  return groupe('Belote', `<div class="belote">${belote}</div>`) + groupe(`Annonces <small>${bilan}</small>`, `${choixEquipe('annonceEquipe', p, equipe, equipe === null)}
     <div class="annonces${equipe === null ? '' : ` e${equipe}`}">
       <div class="trois">${suites}</div>
       <h3>Carrés</h3>
@@ -436,7 +439,7 @@ function choisirCamp(m, e) {
 // Actions de la saisie : modifient la manche, puis tout est sauvegardé et réaffiché.
 const SAISIE = {
   etape: (m, v) => { etat.brouillon.etape = Number(v); remplacer = true; },
-  suivant: () => { etat.brouillon.etape = (etat.brouillon.etape ?? 0) + 1; remplacer = true; },
+  suivant: () => { etat.brouillon.etape = 1; remplacer = true; },
   preneur: (m, v) => {
     m.preneur = Number(v);
     if (m.plis.points === null) m.plis.equipe = equipeDe(m.preneur);

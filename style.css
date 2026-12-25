@@ -139,7 +139,12 @@ input::placeholder { color: #9dbcab; }
 .issue b { font: 600 24px/32px var(--serif); display: block; }
 .issue small { font-size: 14px; }
 
-/* Étape « Bonus » */
+/* Belote et annonces */
+.belote { height: 54px; display: grid; }
+.belote .tuile { padding: 5px 4px 0; font-size: 13px; line-height: 16px; overflow: hidden; }
+.belote .compteur button { height: 33px; }
+.sans { background: var(--carte); border-radius: var(--r); display: grid; place-items: center; color: var(--doux); font-size: 15px; }
+[data-a=preneur] { font-size: 15px; padding: 0 4px; }
 .annonces { display: grid; gap: 8px; }
 .annonces h3 { font-size: 14px; line-height: 18px; font-weight: 500; color: var(--doux); margin-top: 2px; }
 .annonces .quatre button { height: 48px; padding: 0 2px; line-height: 19px; font-size: 16px; }
