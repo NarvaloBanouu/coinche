@@ -14,6 +14,16 @@ export const valeurAnnonce = (id, couleur) =>
 
 export const estContratTousPlis = (contrat) => contrat === 'capot' || contrat === 'generale';
 
+/** Tirage au sort équitable : chaque ordre a la même chance. */
+export function melanger(liste) {
+  const l = [...liste];
+  for (let i = l.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [l[i], l[j]] = [l[j], l[i]];
+  }
+  return l;
+}
+
 /** Équipe (0 ou 1) d'un joueur (0 à 3). */
 export const equipeDe = (joueur) => (joueur < 2 ? 0 : 1);
 

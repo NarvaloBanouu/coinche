@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  arrondi, calculer, calculerManche, convertir258, etatPartie, nouvelleManche, probleme,
+  arrondi, calculer, calculerManche, convertir258, etatPartie, melanger, nouvelleManche, probleme,
 } from '../js/calcul.js';
 import { CARTES, DERNIER_PLI } from '../js/config.js';
 import { charger, lireExport } from '../js/stockage.js';
@@ -136,4 +136,14 @@ test('fin de partie : la plus haute gagne, égalité = une manche de plus', () =
   const miroir = manche({ preneur: 2, plis: { equipe: 1, points: 95 } });
   const egal = partie(200, manche(), miroir);
   assert.deepEqual([egal.totaux, egal.gagnant, egal.egalite], [[260, 260], null, true]);
+});
+
+test('équipes au hasard : personne ne manque, chaque équipe a la même chance', () => {
+  const partenaires = { B: 0, C: 0, D: 0 };
+  for (let i = 0; i < 30000; i++) {
+    const l = melanger(['A', 'B', 'C', 'D']);
+    assert.deepEqual([...l].sort(), ['A', 'B', 'C', 'D']);
+    partenaires[l[l.indexOf('A') ^ 1]]++; // le voisin dans la même équipe
+  }
+  for (const n of Object.values(partenaires)) assert.ok(Math.abs(n - 10000) < 500, JSON.stringify(partenaires));
 });

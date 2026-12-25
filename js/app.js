@@ -1,7 +1,7 @@
 // Affichage et actions. Les règles et le calcul sont dans config.js et calcul.js.
 import { ANNONCES, CARTES, COULEURS, DERNIER_PLI, REGLES } from './config.js';
 import {
-  calculerManche, equipeDe, estContratTousPlis, etatPartie, nouvelleManche, plisEquipe, probleme, valeurAnnonce,
+  calculerManche, equipeDe, estContratTousPlis, etatPartie, melanger, nouvelleManche, plisEquipe, probleme, valeurAnnonce,
 } from './calcul.js';
 import { charger, exporter, fusionner, lireExport, sauver } from './stockage.js';
 
@@ -130,7 +130,10 @@ function vueNouvelle() {
   return {
     tete: `<h1>${f.id ? 'Modifier la partie' : 'Nouvelle partie'}</h1>
       ${f.id || partieVue() ? bouton('retour', 'Annuler', { classe: 'lien' }) : ''}`,
+    // Une fois des manches jouées, les équipes ne changent plus : les scores leur appartiennent.
     corps: `${equipe(0)}${equipe(1)}
+      ${partie(f.id)?.manches.length ? '' : bouton('hasard', `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONES.hasard}</svg>Équipes au hasard`,
+    { classe: 'hasard', off: f.joueurs.filter((n) => n.trim()).length < 3 })}
       ${groupe('Score à atteindre', `<div class="choix">${REGLES.scoresCibles.map((s) =>
     bouton('cible', s, { valeur: s, actif: f.cible === s })).join('')}</div>
         <label class="libre">Autre score <input type="text" inputmode="numeric" data-i="cible" data-v="" maxlength="5"
@@ -348,6 +351,7 @@ function vueRegles() {
 
 const VUES = { partie: vuePartie, nouvelle: vueNouvelle, manche: vueManche, historique: vueHistorique, regles: vueRegles };
 const ICONES = {
+  hasard: '<path d="M3 7h3.5c2 0 3.3 1 4.3 2.7l2.4 4.6c1 1.7 2.3 2.7 4.3 2.7H21M3 17h3.5c2 0 3.3-1 4.3-2.7M13.2 9.7C14.2 8 15.5 7 17.5 7H21M18.5 4.5 21 7l-2.5 2.5M18.5 14.5 21 17l-2.5 2.5"/>',
   partie: '<rect x="4" y="5" width="10" height="14" rx="2"/><path d="M17 6.5l2.2.6a1.6 1.6 0 0 1 1.1 2L17.8 18"/>',
   historique: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>',
   regles: '<path d="M5 5.5C7.5 4.5 10 5 12 6.5c2-1.5 4.5-2 7-1v13c-2.5-1-5-.5-7 1-2-1.5-4.5-2-7-1zM12 6.5v13"/>',
@@ -496,6 +500,16 @@ const ACTIONS = {
     formPartie = { id: p.id, joueurs: [...p.joueurs], cible: p.cible };
     aller('nouvelle');
   },
+  hasard: () => {
+    formPartie.joueurs = melanger(formPartie.joueurs);
+    afficher();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // Petit effet, pour voir que le tirage a eu lieu même si les équipes sont les mêmes.
+    $('corps').querySelectorAll('[data-i=joueur]').forEach((c, i) => c.animate(
+      [{ transform: 'rotateX(90deg)', opacity: 0 }, { transform: 'none', opacity: 1 }],
+      { duration: 260, delay: i * 90, fill: 'backwards', easing: 'ease-out' },
+    ));
+  },
   cible: (v) => { formPartie.cible = Number(v); afficher(); },
   commencer: () => {
     const f = formPartie;
@@ -580,7 +594,7 @@ document.addEventListener('change', (e) => {
 
 document.addEventListener('input', (e) => {
   const { i, v } = e.target.dataset;
-  if (i === 'joueur') formPartie.joueurs[Number(v)] = e.target.value;
+  if (i === 'joueur') { formPartie.joueurs[Number(v)] = e.target.value; afficher(); }
   if (i === 'cible') {
     e.target.value = e.target.value.replace(/\D/g, '');
     formPartie.cible = Number(e.target.value) || null;

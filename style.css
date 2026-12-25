@@ -238,6 +238,7 @@ input::placeholder { color: #9dbcab; }
 nav { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); background: rgb(0 25 15 / .35); padding-bottom: var(--bas); }
 nav button { background: none; border-radius: 0; height: 56px; color: var(--doux); font-size: 13px; display: grid; justify-items: center; align-content: center; gap: 2px; }
 nav button[aria-current] { color: var(--dore); }
-nav svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.hasard { display: flex; align-items: center; justify-content: center; gap: 10px; }
+nav svg, .hasard svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
