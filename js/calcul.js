@@ -129,7 +129,8 @@ export const nouvelleManche = () => ({
   tousPlis: null, // équipe 0 ou 1
   annonceReussie: null, // capot ou générale annoncés : réussi ?
   belotes: [0, 0],
-  annonces: { equipe: null, liste: [] },
+  // Une liste par équipe. egalite : qui marque si les plus fortes se valent (0, 1 ou 'aucune').
+  annonces: { listes: [[], []], egalite: null },
   carre8: false, // annule toutes les annonces
 });
 
@@ -141,12 +142,33 @@ export function plisEquipe(manche, equipe) {
   return saisie === equipe ? points : R.totalPlis - points;
 }
 
+// À valeur égale, un carré bat une suite, puis la carte la plus haute l'emporte.
+const HAUTEUR_CARRES = ['carre9', 'carreValets', 'carreDames', 'carreRois', 'carre10', 'carreAs'];
+
+const force = (id, couleur) => {
+  const valeur = valeurAnnonce(id, couleur);
+  return valeur && valeur * 10 + HAUTEUR_CARRES.indexOf(id) + 1;
+};
+
+/**
+ * Équipe qui marque ses annonces : 0, 1, null (personne),
+ * ou 'egalite' si deux suites se valent : les joueurs doivent alors trancher.
+ */
+export function equipeAnnonces({ annonces, carre8, couleur }) {
+  if (carre8) return null;
+  const [a, b] = annonces.listes.map((l) => Math.max(0, ...l.map((id) => force(id, couleur))));
+  if (a !== b) return a > b ? 0 : 1;
+  if (a === 0 || annonces.egalite === 'aucune') return null;
+  return annonces.egalite ?? 'egalite';
+}
+
 /** Ce qui manque ou ne va pas dans la saisie, en clair. null si tout est bon. */
 export function probleme(manche) {
   const m = manche;
   if (m.preneur === null) return 'Choisis le preneur';
   if (!m.couleur) return 'Choisis la couleur';
   if (m.contrat === null) return 'Choisis le contrat';
+  if (equipeAnnonces(m) === 'egalite') return 'Annonces à égalité : qui marque ?';
   if (estContratTousPlis(m.contrat)) {
     return m.annonceReussie === null
       ? (m.contrat === 'capot' ? 'Capot réussi ou chuté ?' : 'Générale réussie ou chutée ?')
@@ -164,10 +186,11 @@ export function calculerManche(manche) {
   const d = 1 - p;
   const tousPlis = estContratTousPlis(manche.contrat);
   const belote = (e) => (manche.couleur === 'sa' ? 0 : manche.belotes[e] * R.belote);
+  const marque = equipeAnnonces(manche);
   const annonces = (e) =>
-    manche.carre8 || manche.annonces.equipe !== e
+    marque !== e
       ? 0
-      : manche.annonces.liste.reduce((s, id) => s + valeurAnnonce(id, manche.couleur), 0);
+      : manche.annonces.listes[e].reduce((s, id) => s + valeurAnnonce(id, manche.couleur), 0);
 
   let tous = null;
   if (tousPlis) tous = manche.annonceReussie ? 'preneur' : null;

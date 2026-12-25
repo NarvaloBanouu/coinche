@@ -1,7 +1,7 @@
 // Affichage et actions. Les règles et le calcul sont dans config.js et calcul.js.
 import { ANNONCES, CARTES, COULEURS, DERNIER_PLI, REGLES } from './config.js';
 import {
-  calculerManche, equipeDe, estContratTousPlis, etatPartie, melanger, nouvelleManche, plisEquipe, probleme, valeurAnnonce,
+  calculerManche, equipeAnnonces, equipeDe, estContratTousPlis, etatPartie, melanger, nouvelleManche, plisEquipe, probleme, valeurAnnonce,
 } from './calcul.js';
 import { charger, exporter, fusionner, lireExport, sauver } from './stockage.js';
 
@@ -156,7 +156,7 @@ function vueManche() {
     ? (b.index === null ? `Manche ${p.manches.length + 1}` : `Modifier la manche ${b.index + 1}`)
     : `<span class="nom">${h(p.joueurs[m.preneur])}</span><span>· ${nomContrat(m.contrat)} ${signe(m.couleur)}${m.mult > 1 ? ` ×${m.mult}` : ''}</span>`;
   const manque = probleme(m);
-  const bloque = etape === 0 ? !contratPret(m) : manque !== null;
+  const bloque = etape === 0 ? !contratPret(m) || equipeAnnonces(m) === 'egalite' : manque !== null;
   const texte = bloque ? manque : etape === 0 ? 'Suivant' : 'Enregistrer la manche';
 
   return {
@@ -224,10 +224,10 @@ function aideComptage(couleur) {
     <caption>8 et 7 : 0 point. Dernier pli : +${DERNIER_PLI}.</caption></table>`;
 }
 
-/** Équipe 1, aucune ou équipe 2 : le même choix pour la belote et les annonces. */
-function choixEquipe(action, p, choisie, aucune) {
+/** Équipe 1, aucune ou équipe 2 : pour la belote et les annonces à égalité. */
+function choixEquipe(action, p, choisie, aucune, valeurAucune = '') {
   const eq = (e) => bouton(action, deuxNoms(p, e), { valeur: e, actif: choisie === e, classe: `e${e}`, label: nomEquipe(p, e) });
-  return `<div class="choix equipes">${eq(0)}${bouton(action, 'Aucune', { actif: aucune })}${eq(1)}</div>`;
+  return `<div class="choix equipes">${eq(0)}${bouton(action, 'Aucune', { valeur: valeurAucune, actif: aucune })}${eq(1)}</div>`;
 }
 
 const compteur = (action, cle, n, nom, { moins, plus }) => `<div class="compteur${n ? ' plein' : ''}">
@@ -249,31 +249,42 @@ function bonus(p, m, nouvelle) {
     belote = choixEquipe('belote', p, b, b === null);
   }
 
-  const { equipe, liste } = m.annonces;
-  const ferme = equipe === null || m.carre8;
-  const nombre = (id) => liste.filter((x) => x === id).length;
-  const total = liste.reduce((s, id) => s + valeurAnnonce(id, m.couleur), 0);
-  const suites = SUITES.map((id) => {
-    const { nom } = ANNONCES[id];
-    const n = nombre(id);
-    return `<div class="tuile"><span>${nom} <small>${valeurAnnonce(id, m.couleur)}</small></span>
-      ${compteur('suite', id, n, nom, { moins: !ferme && n, plus: !ferme && n < MAX_SUITES })}</div>`;
-  }).join('');
-  const carres = Object.entries(CARRES).map(([id, nom]) => {
-    const points = valeurAnnonce(id, m.couleur);
-    return bouton('carre', `${nom}<small>${points}</small>`,
-      { valeur: id, actif: nombre(id) > 0, off: ferme || !points, label: `${ANNONCES[id].nom}, ${points} points` });
-  }).join('');
-  const bilan = m.carre8 ? 'Carré de 8 : rien ne compte' : equipe === null ? '' : `${total} points`;
+  const marque = equipeAnnonces(m);
+  const panneau = (e) => {
+    const liste = m.annonces.listes[e];
+    const nombre = (id) => liste.filter((x) => x === id).length;
+    const suites = SUITES.map((id) => {
+      const { nom } = ANNONCES[id];
+      const n = nombre(id);
+      return `<div class="suite"><span>${nom}<small>${valeurAnnonce(id, m.couleur)}</small></span>
+        ${compteur('suite', `${e},${id}`, n, `${nom}, ${nomEquipe(p, e)}`, { moins: !m.carre8 && n, plus: !m.carre8 && n < MAX_SUITES })}</div>`;
+    }).join('');
+    const carres = Object.entries(CARRES).map(([id, nom]) => {
+      const points = valeurAnnonce(id, m.couleur);
+      return bouton('carre', `${nom}<small>${points}</small>`,
+        { valeur: `${e},${id}`, actif: nombre(id) > 0, off: m.carre8 || !points, label: `${ANNONCES[id].nom}, ${points} points, ${nomEquipe(p, e)}` });
+    }).join('');
+    return `<div class="panneau e${e}${marque === 1 - e || m.carre8 ? ' perd' : ''}">
+      <h3 class="nom">${h(nomEquipe(p, e))}</h3>${suites}<h4>Carrés</h4><div class="trois">${carres}</div></div>`;
+  };
 
-  return groupe('Belote', `<div class="belote">${belote}</div>`) + groupe(`Annonces <small>${bilan}</small>`, `${choixEquipe('annonceEquipe', p, equipe, equipe === null)}
-    <div class="annonces${equipe === null ? '' : ` e${equipe}`}">
-      <div class="trois">${suites}</div>
-      <h3>Carrés</h3>
-      <div class="quatre">${carres}
-        ${bouton('carre8', '8<small>annule</small>', { actif: m.carre8, label: 'Carré de 8, annule les annonces' })}
-        ${bouton('carre7', '7<small>redonne</small>', { off: !nouvelle, label: 'Carré de 7, on redistribue' })}</div>
-    </div>`);
+  let bilan;
+  if (marque === 'egalite' || (!m.carre8 && m.annonces.egalite !== null)) {
+    const choix = m.annonces.egalite;
+    bilan = `<p>Égalité : qui a la plus haute ?</p>${choixEquipe('departage', p, choix, choix === 'aucune', 'aucune')}`;
+  } else if (m.carre8) bilan = '<p>Carré de 8 : aucune annonce ne compte</p>';
+  else if (marque === null) bilan = '<p>Seule l’équipe qui a la plus forte annonce marque</p>';
+  else {
+    const total = m.annonces.listes[marque].reduce((t, id) => t + valeurAnnonce(id, m.couleur), 0);
+    bilan = `<p><b>${h(nomEquipe(p, marque))}</b> : ${total} points d’annonces</p>`;
+  }
+
+  return groupe('Belote', `<div class="belote">${belote}</div>`)
+    + groupe('Annonces', `<div class="deux">${panneau(0)}${panneau(1)}</div>
+      <div class="bilan" aria-live="polite">${bilan}</div>
+      <div class="deux">
+        ${bouton('carre8', 'Carré de 8<small>annule les annonces</small>', { actif: m.carre8 })}
+        ${bouton('carre7', 'Carré de 7<small>on redistribue</small>', { off: !nouvelle })}</div>`);
 }
 
 /** Résultat en direct. Toujours la même hauteur, pour que rien ne bouge. */
@@ -336,7 +347,7 @@ function vueRegles() {
         <tr><th>8 et 7</th><td>0</td><td>0</td><td>0</td><td>0</td></tr></tbody></table>
       <p>Le dernier pli vaut ${DERNIER_PLI}. Le total fait toujours ${R.totalPlis}.</p>
       <h2>Annonces</h2>
-      <p>Seule l’équipe qui a la plus forte annonce marque, et elle marque toutes les siennes. À égalité : la carte la plus haute, puis l’atout.</p>
+      <p>Seule l’équipe qui a la plus forte annonce marque, et elle marque toutes les siennes. À valeur égale : un carré bat une suite, puis la carte la plus haute l’emporte, puis l’atout. L’appli compare toute seule, et te demande si deux suites se valent.</p>
       <table><thead><tr><th></th><td>Atout, TA</td><td>Sans atout</td></tr></thead><tbody>${table}
         <tr><th>Belote</th><td>${R.belote}</td><td>–</td></tr></tbody></table>
       <ul>
@@ -425,10 +436,15 @@ function fermerManche() {
   aller('partie');
 }
 
+/** Toute modification des annonces remet en jeu une égalité déjà tranchée. */
+function changerAnnonces(m, listes) {
+  m.annonces = { listes, egalite: null };
+}
+
 function changerCouleur(m, c) {
   if (c === 'sa' || (c !== 'ta' && m.belotes[0] + m.belotes[1] > 1)) m.belotes = [0, 0];
   m.couleur = c;
-  m.annonces.liste = m.annonces.liste.filter((id) => valeurAnnonce(id, c));
+  changerAnnonces(m, m.annonces.listes.map((l) => l.filter((id) => valeurAnnonce(id, c))));
 }
 
 function choisirCamp(m, e) {
@@ -466,20 +482,22 @@ const SAISIE = {
   tousPlis: (m, v) => { m.tousPlis = m.tousPlis === Number(v) ? null : Number(v); remplacer = true; },
   belote: (m, v) => { m.belotes = [0, 1].map((e) => (v === String(e) ? 1 : 0)); },
   beloteTA: (m, v) => { const [e, n] = v.split(',').map(Number); m.belotes[e] += n; },
-  annonceEquipe: (m, v) => {
-    if (v === '') m.annonces = { equipe: null, liste: [] };
-    else m.annonces.equipe = Number(v);
-  },
   suite: (m, v) => {
-    const [id, n] = v.split(',');
-    if (n === '1') m.annonces.liste.push(id);
-    else m.annonces.liste.splice(m.annonces.liste.indexOf(id), 1);
+    const [e, id, n] = v.split(',');
+    const listes = structuredClone(m.annonces.listes);
+    if (n === '1') listes[e].push(id);
+    else listes[e].splice(listes[e].indexOf(id), 1);
+    changerAnnonces(m, listes);
   },
-  // Un même carré n'existe qu'une fois dans le jeu.
+  // Un même carré n'existe qu'une fois dans le jeu : il passe d'une équipe à l'autre.
   carre: (m, v) => {
-    const { liste } = m.annonces;
-    m.annonces.liste = liste.includes(v) ? liste.filter((id) => id !== v) : [...liste, v];
+    const [e, id] = v.split(',');
+    const avait = m.annonces.listes[e].includes(id);
+    const listes = m.annonces.listes.map((l) => l.filter((x) => x !== id));
+    if (!avait) listes[e].push(id);
+    changerAnnonces(m, listes);
   },
+  departage: (m, v) => { m.annonces.egalite = v === 'aucune' ? v : Number(v); },
   carre8: (m) => { m.carre8 = !m.carre8; },
 };
 

@@ -145,16 +145,25 @@ input::placeholder { color: #9dbcab; }
 .belote .compteur button { height: 33px; }
 .sans { background: var(--carte); border-radius: var(--r); display: grid; place-items: center; color: var(--doux); font-size: 15px; }
 [data-a=preneur] { font-size: 15px; padding: 0 4px; }
-.annonces { display: grid; gap: 8px; }
-.annonces h3 { font-size: 14px; line-height: 18px; font-weight: 500; color: var(--doux); margin-top: 2px; }
-.annonces .quatre button { height: 48px; padding: 0 2px; line-height: 19px; font-size: 16px; }
+.panneau { background: var(--carte); border-radius: var(--r); padding: 12px 8px 8px; box-shadow: inset 0 4px var(--eq); min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); transition: opacity .15s; }
+.panneau.perd { opacity: .6; }
+.panneau h3 { font-size: 14px; line-height: 20px; font-weight: 600; text-align: center; margin-bottom: 2px; }
+.panneau h4 { font-size: 13px; line-height: 18px; font-weight: 450; color: var(--doux); padding-left: 4px; margin: 4px 0; }
+.suite { display: grid; grid-template-columns: minmax(0, 1fr) 92px; align-items: center; padding-left: 4px; }
+.suite span { font-size: 14px; line-height: 17px; font-weight: 550; }
+.suite small { display: block; font-size: 13px; line-height: 15px; font-weight: 450; color: var(--doux); }
+.panneau .trois { gap: 5px; }
+.panneau .trois button { height: 46px; padding: 0; font-size: 14px; line-height: 17px; border-radius: 11px; }
+.panneau .trois small { font-size: 12px; line-height: 14px; }
+.bilan { height: 74px; display: grid; align-content: center; gap: 4px; text-align: center; font-size: 14px; line-height: 18px; color: var(--doux); }
+.bilan b { color: var(--texte); font-weight: 650; }
+@media (max-width: 359px) { .suite { grid-template-columns: minmax(0, 1fr); padding: 0; text-align: center; } .suite small { display: inline; margin-left: 4px; } .panneau .trois button { font-size: 13px; } }
 .tuile { background: var(--carte); border-radius: var(--r); padding: 8px 4px 4px; text-align: center; font-size: 15px; line-height: 20px; min-width: 0; }
 .deux > .tuile { box-shadow: inset 0 4px var(--eq); }
-.tuile > span small { color: var(--doux); font-size: 14px; }
 .compteur { display: grid; grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1fr); align-items: center; }
 .compteur button { background: none; height: 44px; padding: 0; font-size: 24px; font-weight: 400; }
 .compteur output { font-weight: 650; font-size: 19px; color: var(--doux); font-variant-numeric: tabular-nums; }
-.compteur output { border-radius: 8px; line-height: 28px; }
+.compteur output { text-align: center; border-radius: 8px; line-height: 28px; }
 .compteur.plein output { background: var(--eq, var(--texte)); color: #fff; }
 
 /* Résultat en direct : hauteur fixe */

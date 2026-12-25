@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  arrondi, calculer, calculerManche, convertir258, etatPartie, melanger, nouvelleManche, probleme,
+  arrondi, calculer, calculerManche, convertir258, equipeAnnonces, etatPartie, melanger, nouvelleManche, probleme,
 } from '../js/calcul.js';
 import { CARTES, DERNIER_PLI } from '../js/config.js';
 import { charger, lireExport } from '../js/stockage.js';
@@ -90,13 +90,13 @@ test('manche saisie par équipe, preneur dans l’une ou l’autre', () => {
 
 test('annonces à sans atout : as 200, 10 = 150, 9 = 0', () => {
   const avec = (id, couleur) =>
-    calculerManche(manche({ couleur, annonces: { equipe: 0, liste: [id] } })).points[0] - 190;
+    calculerManche(manche({ couleur, annonces: { listes: [[id], []], egalite: null } })).points[0] - 190;
   assert.deepEqual(['carreAs', 'carre10', 'carreValets', 'carre9'].map((i) => avec(i, 'sa')), [200, 150, 100, 0]);
   assert.deepEqual(['carreAs', 'carre10', 'carreValets', 'carre9'].map((i) => avec(i, 'ta')), [100, 100, 200, 150]);
 });
 
 test('carré de 8 : annonces annulées, belote gardée', () => {
-  const m = manche({ carre8: true, belotes: [1, 0], annonces: { equipe: 0, liste: ['cent'] } });
+  const m = manche({ carre8: true, belotes: [1, 0], annonces: { listes: [['cent'], []], egalite: null } });
   assert.deepEqual(calculerManche(m).points, [210, 70]);
 });
 
@@ -120,6 +120,38 @@ test('anciennes manches saisies sur 258 : converties sans changer le score', () 
   globalThis.localStorage = { getItem: () => JSON.stringify({ parties: [p], courante: 'a', brouillon: { partie: 'a', index: null, manche: m } }) };
   const etat = charger();
   assert.deepEqual([etat.parties[0].manches[0].plis, etat.brouillon.manche.plis], [lue.plis, lue.plis]);
+});
+
+test('annonces des deux équipes : seule la plus forte marque', () => {
+  const qui = (a, b, extra = {}) =>
+    equipeAnnonces(manche({ annonces: { listes: [a, b], egalite: null }, ...extra }));
+  assert.equal(qui([], []), null);
+  assert.equal(qui(['tierce'], []), 0);
+  assert.equal(qui(['tierce', 'tierce', 'tierce'], ['cinquante']), 1); // la meilleure, pas le total
+  assert.equal(qui(['cent'], ['carreDames']), 1); // un carré de 100 bat un cent
+  assert.equal(qui(['carreAs'], ['carre10']), 0); // même valeur, carte plus haute
+  assert.equal(qui(['carreAs'], ['carreValets']), 1);
+  assert.equal(qui(['carreAs'], ['carreValets'], { couleur: 'sa' }), 0);
+  assert.equal(qui(['carre9'], ['tierce'], { couleur: 'sa' }), 1); // le carré de 9 ne vaut rien
+  assert.equal(qui(['cent'], ['tierce'], { carre8: true }), null);
+  const m = manche({ annonces: { listes: [['tierce', 'tierce'], ['cinquante', 'tierce']], egalite: null } });
+  assert.deepEqual(calculerManche(m).points, [190, 140]); // 70 + 50 + 20
+});
+
+test('suites à égalité : les joueurs tranchent', () => {
+  const m = (egalite) => manche({ annonces: { listes: [['tierce'], ['tierce']], egalite } });
+  assert.match(probleme(m(null)), /égalité/);
+  assert.deepEqual([0, 1, 'aucune'].map((x) => calculerManche(m(x)).points), [[210, 70], [190, 90], [190, 70]]);
+});
+
+test('anciennes annonces : reprises pour la bonne équipe', () => {
+  const m = manche({ annonces: { equipe: 1, liste: ['cinquante'] } });
+  const p = { id: 'a', date: 1, cible: 1000, joueurs: ['A', 'B', 'C', 'D'], manches: [m] };
+  const lue = lireExport(JSON.stringify({ appli: 'coinche', version: 1, parties: [p] }))[0].manches[0];
+  assert.deepEqual(lue.annonces, { listes: [[], ['cinquante']], egalite: null });
+  assert.deepEqual(calculerManche(lue).points, [190, 120]);
+  globalThis.localStorage = { getItem: () => JSON.stringify({ parties: [p], courante: 'a', brouillon: { partie: 'a', index: null, manche: m } }) };
+  assert.deepEqual(charger().brouillon.manche.annonces, lue.annonces);
 });
 
 test('contrôle de la saisie', () => {

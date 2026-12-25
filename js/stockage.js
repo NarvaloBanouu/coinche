@@ -13,7 +13,10 @@ export function charger() {
     const parties = d.parties.map(nettoyerPartie).filter(Boolean);
     const existe = (id) => parties.some((p) => p.id === id);
     const brouillon = d.brouillon && existe(d.brouillon.partie) ? d.brouillon : null;
-    if (brouillon) brouillon.manche.plis = plisSur162(brouillon.manche.plis);
+    if (brouillon) {
+      brouillon.manche.plis = plisSur162(brouillon.manche.plis);
+      brouillon.manche.annonces = annoncesParEquipe(brouillon.manche.annonces);
+    }
     return { parties, courante: existe(d.courante) ? d.courante : null, brouillon };
   } catch {
     localStorage.setItem(`${CLE}-illisible`, brut); // on ne perd rien
@@ -61,6 +64,10 @@ export function fusionner(actuelles, importees) {
 const plisSur162 = ({ equipe, points, base }) =>
   ({ equipe, points: base === 258 && points !== null ? convertir258(points) : points });
 
+/** Avant, on ne gardait que les annonces de l'équipe choisie. */
+const annoncesParEquipe = ({ listes, egalite = null, equipe, liste }) =>
+  ({ listes: listes ?? [0, 1].map((e) => (e === equipe ? liste : [])), egalite });
+
 const entier = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
 
 function nettoyerPartie(p) {
@@ -78,6 +85,7 @@ function nettoyerManche(m) {
   try {
     const R = REGLES;
     const plis = plisSur162(m.plis);
+    const annonces = annoncesParEquipe(m.annonces);
     const { equipe, points } = plis;
     const bon =
       entier(m.preneur, 0, 3) && Object.hasOwn(COULEURS, m.couleur) && [1, R.coinche, R.surcoinche].includes(m.mult)
@@ -86,11 +94,13 @@ function nettoyerManche(m) {
       && (points === null || entier(points, 0, R.totalPlis))
       && [null, 0, 1].includes(m.tousPlis) && [null, true, false].includes(m.annonceReussie)
       && m.belotes.length === 2 && m.belotes.every((b) => entier(b, 0, 4))
-      && [null, 0, 1].includes(m.annonces.equipe) && m.annonces.liste.every((id) => Object.hasOwn(ANNONCES, id));
+      && [null, 0, 1, 'aucune'].includes(annonces.egalite) && annonces.listes.length === 2
+      && annonces.listes.every((l) => l.every((id) => Object.hasOwn(ANNONCES, id)));
     if (!bon) return null;
     const propre = {};
     for (const cle of Object.keys(nouvelleManche())) propre[cle] = m[cle];
     propre.plis = plis;
+    propre.annonces = annonces;
     propre.carre8 = m.carre8 === true;
     return probleme(propre) ? null : propre;
   } catch {
