@@ -16,8 +16,8 @@ export const REGLES = {
   generaleAnnoncee: 1000,
 
   // Capot non annoncé : points de plis pris en compte pour vérifier le contrat.
-  // 162 = un contrat de 200 sans belote ni annonces chute, même avec tous les plis.
-  capotSurprisePourContrat: 162,
+  // 250 = un contrat de 220 passe avec tous les plis, même sans belote ni annonces.
+  capotSurprisePourContrat: 250,
 
   coinche: 2,
   surcoinche: 4,

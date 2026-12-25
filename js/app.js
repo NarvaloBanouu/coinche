@@ -357,7 +357,7 @@ function vueRegles() {
         <li><b>Chuté</b> : la défense marque ${R.basePlis} + contrat, plus les annonces du preneur. Le preneur garde sa belote.</li>
         <li><b>Coinché</b> : (${R.basePlis} + contrat) × ${R.coinche} pour le gagnant, × ${R.surcoinche} si surcoinché. La belote et les annonces ne sont pas multipliées.</li>
         <li><b>Coinché et réussi</b> : les annonces de la défense vont au preneur. Elle garde sa belote.</li>
-        <li><b>Tous les plis, sans l’avoir annoncé</b> : ${R.baseCapot} au lieu de ${R.basePlis}. Mais pour le contrat, les plis comptent ${R.capotSurprisePourContrat}.</li>
+        <li><b>Tous les plis, sans l’avoir annoncé</b> : les plis comptent ${R.capotSurprisePourContrat}, aussi pour vérifier le contrat. Un contrat de 220 passe donc.</li>
         <li><b>Capot annoncé</b> : ${R.capotAnnonce}. <b>Générale</b> (un seul joueur fait les 8 plis) : ${R.generaleAnnoncee}. S’il rate, le preneur perd aussi sa belote.</li>
       </ul>
       <h2>Valeur des cartes</h2>

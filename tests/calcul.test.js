@@ -55,10 +55,13 @@ test('raisons en clair', () => {
   assert.equal(calculer({ contrat: 110, plis: 85, beloteP: 20 }).raison, 'Chuté : 105 pour un contrat de 110');
 });
 
-test('capot non annoncé : le contrat se vérifie sur 162', () => {
-  assert.equal(calculer({ contrat: 160, tous: 'preneur' }).reussi, true);
-  assert.equal(calculer({ contrat: 200, tous: 'preneur' }).reussi, false);
-  assert.equal(calculer({ contrat: 200, tous: 'preneur', beloteP: 20, annoncesP: 20 }).reussi, true);
+test('capot non annoncé : le contrat se vérifie sur 250', () => {
+  const r = calculer({ contrat: 220, tous: 'preneur' });
+  assert.deepEqual([r.reussi, r.preneur, r.defense], [true, 470, 0]);
+  assert.equal(r.raison, 'Réussi : tous les plis, 250 pour un contrat de 220');
+  assert.equal(calculer({ contrat: 250, tous: 'preneur' }).reussi, true);
+  assert.equal(calculer({ contrat: 260, tous: 'preneur' }).reussi, false);
+  assert.equal(calculer({ contrat: 260, tous: 'preneur', beloteP: 20 }).reussi, true);
 });
 
 test('capot non annoncé et coinché : (250 + contrat) × 2', () => {
