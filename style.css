@@ -117,6 +117,13 @@ input::placeholder { color: #9dbcab; }
 .equipes button { height: 48px; font-size: 14px; line-height: 18px; }
 
 /* Étape « Plis » */
+.comptage { width: 100%; table-layout: fixed; border-collapse: collapse; background: var(--carte); border-radius: var(--r) var(--r) 0 0; text-align: center; font-size: 15px; line-height: 21px; font-variant-numeric: tabular-nums; }
+.comptage caption { caption-side: bottom; background: var(--carte); border-radius: 0 0 var(--r) var(--r); font-size: 13px; line-height: 17px; color: var(--doux); padding: 1px 0 7px; }
+.comptage thead { font-size: 13px; line-height: 17px; color: var(--doux); }
+.comptage thead > tr > * { padding-top: 7px; font-weight: 450; }
+.comptage tr > :first-child { width: 88px; text-align: left; padding-left: 12px; font-size: 14px; font-weight: 550; white-space: nowrap; }
+.comptage tbody td { font-weight: 650; }
+.comptage .signe { font-size: 15px; }
 .camp { display: grid; gap: 8px; }
 .camp > [data-a=campPlis] { height: auto; padding: 12px 10px 10px; background: var(--ivoire); font-size: 14px; line-height: 18px; color: var(--eq); border-radius: 18px; opacity: .8; box-shadow: var(--ombre); }
 .camp > .actif { opacity: 1; box-shadow: 0 0 0 3px var(--dore), var(--ombre); }
@@ -126,6 +133,7 @@ input::placeholder { color: #9dbcab; }
 #corps > .pave { flex: 1 0 auto; max-height: 290px; grid-auto-rows: minmax(46px, 1fr); }
 .pave button { height: auto; font-size: 24px; font-variant-numeric: tabular-nums; }
 .pave [data-a=effacer] { background: none; color: var(--doux); font-size: 20px; }
+@media (max-height: 700px) { #corps > .pave { grid-auto-rows: minmax(42px, 1fr); } }
 .issue { display: grid; gap: 10px; }
 .issue button { height: 92px; }
 .issue b { font: 600 24px/32px var(--serif); display: block; }

@@ -1,5 +1,5 @@
 // Données gardées sur le téléphone, export et import.
-import { nouvelleManche, probleme } from './calcul.js';
+import { convertir258, nouvelleManche, probleme } from './calcul.js';
 import { ANNONCES, COULEURS, REGLES } from './config.js';
 
 const CLE = 'coinche';
@@ -12,11 +12,9 @@ export function charger() {
     const d = JSON.parse(brut);
     const parties = d.parties.map(nettoyerPartie).filter(Boolean);
     const existe = (id) => parties.some((p) => p.id === id);
-    return {
-      parties,
-      courante: existe(d.courante) ? d.courante : null,
-      brouillon: d.brouillon && existe(d.brouillon.partie) ? d.brouillon : null,
-    };
+    const brouillon = d.brouillon && existe(d.brouillon.partie) ? d.brouillon : null;
+    if (brouillon) brouillon.manche.plis = plisSur162(brouillon.manche.plis);
+    return { parties, courante: existe(d.courante) ? d.courante : null, brouillon };
   } catch {
     localStorage.setItem(`${CLE}-illisible`, brut); // on ne perd rien
     return vide();
@@ -59,6 +57,10 @@ export function fusionner(actuelles, importees) {
   return { parties: [...parId.values()].sort((a, b) => b.date - a.date), nouvelles };
 }
 
+/** Les premières versions permettaient de saisir le tout atout sur 258. */
+const plisSur162 = ({ equipe, points, base }) =>
+  ({ equipe, points: base === 258 && points !== null ? convertir258(points) : points });
+
 const entier = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
 
 function nettoyerPartie(p) {
@@ -75,18 +77,20 @@ function nettoyerPartie(p) {
 function nettoyerManche(m) {
   try {
     const R = REGLES;
-    const { equipe, points, base } = m.plis;
+    const plis = plisSur162(m.plis);
+    const { equipe, points } = plis;
     const bon =
       entier(m.preneur, 0, 3) && Object.hasOwn(COULEURS, m.couleur) && [1, R.coinche, R.surcoinche].includes(m.mult)
       && (m.contrat === 'capot' || m.contrat === 'generale' || entier(m.contrat, R.contratMin, R.contratMax))
-      && [0, 1].includes(equipe) && [R.totalPlis, R.totalPlisToutAtout].includes(base)
-      && (points === null || entier(points, 0, base))
+      && [0, 1].includes(equipe)
+      && (points === null || entier(points, 0, R.totalPlis))
       && [null, 0, 1].includes(m.tousPlis) && [null, true, false].includes(m.annonceReussie)
       && m.belotes.length === 2 && m.belotes.every((b) => entier(b, 0, 4))
       && [null, 0, 1].includes(m.annonces.equipe) && m.annonces.liste.every((id) => Object.hasOwn(ANNONCES, id));
     if (!bon) return null;
     const propre = {};
     for (const cle of Object.keys(nouvelleManche())) propre[cle] = m[cle];
+    propre.plis = plis;
     propre.carre8 = m.carre8 === true;
     return probleme(propre) ? null : propre;
   } catch {

@@ -6,9 +6,8 @@ const R = REGLES;
 /** Arrondi à la dizaine : 1 à 4 vers le bas, 5 à 9 vers le haut. */
 export const arrondi = (n) => Math.floor((n + 5) / 10) * 10;
 
-/** Points comptés à tout atout (sur 258) ramenés sur 162. */
-export const convertir258 = (points) =>
-  Math.round((points * R.totalPlis) / R.totalPlisToutAtout);
+/** Points comptés à tout atout avec les valeurs d'atout (sur 258), ramenés sur 162. */
+export const convertir258 = (points) => Math.round((points * R.totalPlis) / 258);
 
 export const valeurAnnonce = (id, couleur) =>
   couleur === 'sa' ? ANNONCES[id].sansAtout : ANNONCES[id].points;
@@ -116,8 +115,7 @@ export const nouvelleManche = () => ({
   couleur: null,
   contrat: null,
   mult: 1,
-  // Points saisis pour une équipe, sur 162 ou sur 258 (tout atout).
-  plis: { equipe: 0, points: null, base: R.totalPlis },
+  plis: { equipe: 0, points: null }, // points saisis pour une équipe, sur 162
   tousPlis: null, // équipe 0 ou 1
   annonceReussie: null, // capot ou générale annoncés : réussi ?
   belotes: [0, 0],
@@ -128,10 +126,9 @@ export const nouvelleManche = () => ({
 /** Points aux plis de l'équipe demandée, sur 162. null si rien n'est saisi. */
 export function plisEquipe(manche, equipe) {
   if (manche.tousPlis !== null) return manche.tousPlis === equipe ? R.totalPlis : 0;
-  const { points, base, equipe: saisie } = manche.plis;
+  const { points, equipe: saisie } = manche.plis;
   if (points === null) return null;
-  const sur162 = base === R.totalPlisToutAtout ? convertir258(points) : points;
-  return saisie === equipe ? sur162 : R.totalPlis - sur162;
+  return saisie === equipe ? points : R.totalPlis - points;
 }
 
 /** Ce qui manque ou ne va pas dans la saisie, en clair. null si tout est bon. */
@@ -147,7 +144,7 @@ export function probleme(manche) {
   }
   if (m.tousPlis !== null) return null;
   if (m.plis.points === null) return 'Entre les points aux plis';
-  if (m.plis.points > m.plis.base) return `Maximum ${m.plis.base} points aux plis`;
+  if (m.plis.points > R.totalPlis) return `Maximum ${R.totalPlis} points aux plis`;
   return null;
 }
 

@@ -3,7 +3,6 @@
 
 export const REGLES = {
   totalPlis: 162,
-  totalPlisToutAtout: 258,
   minimumPlis: 82,
 
   contratMin: 80,
@@ -39,6 +38,15 @@ export const COULEURS = {
   ta: { nom: 'Tout atout', signe: 'TA' },
   sa: { nom: 'Sans atout', signe: 'SA' },
 };
+
+// Points des cartes dans les plis. Avec les 10 du dernier pli, le total fait toujours 162.
+export const CARTES = {
+  atout: { Valet: 20, 9: 14, As: 11, 10: 10, Roi: 4, Dame: 3 },
+  autres: { Valet: 2, 9: 0, As: 11, 10: 10, Roi: 4, Dame: 3 },
+  ta: { Valet: 14, 9: 9, As: 6, 10: 5, Roi: 3, Dame: 1 },
+  sa: { Valet: 2, 9: 0, As: 19, 10: 10, Roi: 4, Dame: 3 },
+};
+export const DERNIER_PLI = 10;
 
 // « points » : à la couleur et à tout atout. « sansAtout » : à sans atout.
 export const ANNONCES = {

@@ -1,5 +1,5 @@
 // Affichage et actions. Les règles et le calcul sont dans config.js et calcul.js.
-import { ANNONCES, COULEURS, REGLES } from './config.js';
+import { ANNONCES, CARTES, COULEURS, DERNIER_PLI, REGLES } from './config.js';
 import {
   calculerManche, equipeDe, estContratTousPlis, etatPartie, nouvelleManche, plisEquipe, probleme, valeurAnnonce,
 } from './calcul.js';
@@ -198,24 +198,27 @@ function etapePlis(p, m) {
     return groupe(capot ? 'Le capot est…' : 'La générale est…', `<div class="issue">${choix.map(([v, t, d]) =>
       bouton('annonceReussie', `<b>${t}</b><small>${d}</small>`, { valeur: v, actif: m.annonceReussie === Boolean(v) })).join('')}</div>`);
   }
-  const { totalPlis, totalPlisToutAtout } = REGLES;
-  const ta = m.couleur === 'ta';
-  const points = (e) => {
-    if (m.tousPlis !== null) return plisEquipe(m, e);
-    if (m.plis.points === null) return '–';
-    return m.plis.equipe === e ? m.plis.points : m.plis.base - m.plis.points;
-  };
+  const points = (e) => plisEquipe(m, e) ?? '–';
   const camp = (e) => `<div class="camp e${e}">
-    ${bouton('campPlis', `${deuxNoms(p, e)}<strong>${points(e)}</strong>${ta
-    ? `<small>${m.plis.points !== null && m.plis.base !== totalPlis ? `= ${plisEquipe(m, e)} sur ${totalPlis}` : '&nbsp;'}</small>` : ''}`,
-  { valeur: e, classe: m.plis.equipe === e ? 'actif' : '', label: `Points de ${nomEquipe(p, e)} : ${points(e)}` })}
+    ${bouton('campPlis', `${deuxNoms(p, e)}<strong>${points(e)}</strong>`,
+    { valeur: e, classe: m.plis.equipe === e ? 'actif' : '', label: `Points de ${nomEquipe(p, e)} : ${points(e)}` })}
     ${bouton('tousPlis', 'Tous les plis', { valeur: e, actif: m.tousPlis === e, label: `${nomEquipe(p, e)} : tous les plis` })}</div>`;
   const touches = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => bouton('chiffre', n, { valeur: n })).join('');
-  return `${ta ? `<div class="choix">${[totalPlisToutAtout, totalPlis].map((t) =>
-    bouton('base', `Compté sur ${t}`, { valeur: t, actif: m.plis.base === t })).join('')}</div>` : ''}
+  return `${aideComptage(m.couleur)}
     <div class="deux">${camp(0)}${camp(1)}</div>
     <div class="pave">${touches}${bouton('effacer', 'C', { valeur: 'tout', label: 'Tout effacer' })}
       ${bouton('chiffre', 0, { valeur: 0 })}${bouton('effacer', '⌫', { valeur: 'un', label: 'Effacer un chiffre' })}</div>`;
+}
+
+/** Valeur des cartes pour le contrat en cours, de la plus forte à la plus faible. */
+function aideComptage(couleur) {
+  const lignes = couleur === 'ta' ? [['Tout atout', CARTES.ta]]
+    : couleur === 'sa' ? [['Sans atout', CARTES.sa]]
+      : [[`Atout ${signe(couleur)}`, CARTES.atout], ['Autres', CARTES.autres]];
+  const ordre = couleur === 'sa' ? ['As', '10', 'Roi', 'Dame', 'Valet', '9'] : ['Valet', '9', 'As', '10', 'Roi', 'Dame'];
+  return `<table class="comptage"><thead><tr><td></td>${ordre.map((c) => `<th>${c}</th>`).join('')}</tr></thead>
+    <tbody>${lignes.map(([nom, v]) => `<tr><th>${nom}</th>${ordre.map((c) => `<td>${v[c]}</td>`).join('')}</tr>`).join('')}</tbody>
+    <caption>8 et 7 : 0 point. Dernier pli : +${DERNIER_PLI}.</caption></table>`;
 }
 
 /** Équipe 1, aucune ou équipe 2 : le même choix pour la belote et les annonces. */
@@ -320,6 +323,12 @@ function vueRegles() {
         <li><b>Tous les plis, sans l’avoir annoncé</b> : ${R.baseCapot} au lieu de ${R.basePlis}. Mais pour le contrat, les plis comptent ${R.capotSurprisePourContrat}.</li>
         <li><b>Capot annoncé</b> : ${R.capotAnnonce}. <b>Générale</b> (un seul joueur fait les 8 plis) : ${R.generaleAnnoncee}. S’il rate, le preneur perd aussi sa belote.</li>
       </ul>
+      <h2>Valeur des cartes</h2>
+      <table><thead><tr><th></th><td>Atout</td><td>Autres</td><td>TA</td><td>SA</td></tr></thead><tbody>${
+  ['As', '10', 'Roi', 'Dame', 'Valet', '9'].map((c) => `<tr><th>${c}</th>${['atout', 'autres', 'ta', 'sa']
+    .map((k) => `<td>${CARTES[k][c]}</td>`).join('')}</tr>`).join('')}
+        <tr><th>8 et 7</th><td>0</td><td>0</td><td>0</td><td>0</td></tr></tbody></table>
+      <p>Le dernier pli vaut ${DERNIER_PLI}. Le total fait toujours ${R.totalPlis}.</p>
       <h2>Annonces</h2>
       <p>Seule l’équipe qui a la plus forte annonce marque, et elle marque toutes les siennes. À égalité : la carte la plus haute, puis l’atout.</p>
       <table><thead><tr><th></th><td>Atout, TA</td><td>Sans atout</td></tr></thead><tbody>${table}
@@ -410,21 +419,14 @@ function fermerManche() {
 }
 
 function changerCouleur(m, c) {
-  const { totalPlis, totalPlisToutAtout } = REGLES;
-  if ((c === 'ta') !== (m.couleur === 'ta')) {
-    if (c === 'ta' && m.plis.points === null) m.plis.base = totalPlisToutAtout;
-    if (c !== 'ta' && m.plis.base !== totalPlis) m.plis = { ...m.plis, points: null, base: totalPlis };
-    if (c !== 'ta' && m.belotes[0] + m.belotes[1] > 1) m.belotes = [0, 0];
-  }
-  if (c === 'sa') m.belotes = [0, 0];
+  if (c === 'sa' || (c !== 'ta' && m.belotes[0] + m.belotes[1] > 1)) m.belotes = [0, 0];
   m.couleur = c;
   m.annonces.liste = m.annonces.liste.filter((id) => valeurAnnonce(id, c));
 }
 
 function choisirCamp(m, e) {
-  const { equipe, points, base } = m.plis;
-  if (equipe === e) return;
-  m.plis = { equipe: e, points: points === null ? null : base - points, base };
+  const { equipe, points } = m.plis;
+  if (equipe !== e) m.plis = { equipe: e, points: points === null ? null : REGLES.totalPlis - points };
 }
 
 // Actions de la saisie : modifient la manche, puis tout est sauvegardé et réaffiché.
@@ -439,12 +441,11 @@ const SAISIE = {
   contrat: (m, v) => { m.contrat = Number(v) || v; m.annonceReussie = null; },
   mult: (m, v) => { m.mult = Number(v); },
   annonceReussie: (m, v) => { m.annonceReussie = v === '1'; },
-  base: (m, v) => { m.plis = { ...m.plis, points: null, base: Number(v) }; },
   campPlis: (m, v) => { m.tousPlis = null; choisirCamp(m, Number(v)); remplacer = true; },
   chiffre: (m, v) => {
     const debut = remplacer || m.tousPlis !== null ? 0 : m.plis.points ?? 0;
     const n = debut * 10 + Number(v);
-    if (n > m.plis.base) return;
+    if (n > REGLES.totalPlis) return;
     m.tousPlis = null;
     m.plis.points = n;
     remplacer = false;

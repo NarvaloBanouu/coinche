@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  arrondi, calculer, calculerManche, convertir258, etatPartie, nouvelleManche, plisEquipe, probleme,
+  arrondi, calculer, calculerManche, convertir258, etatPartie, nouvelleManche, probleme,
 } from '../js/calcul.js';
+import { CARTES, DERNIER_PLI } from '../js/config.js';
+import { charger, lireExport } from '../js/stockage.js';
 
 // Les 20 tests du cahier des charges, section 9.
 const TOUS_P = { tous: 'preneur' };
@@ -77,12 +79,12 @@ test('générale : 1000, et un capot à deux ne suffit pas', () => {
 
 const manche = (extra) => ({
   ...nouvelleManche(), preneur: 0, couleur: 'coeur', contrat: 90,
-  plis: { equipe: 0, points: 95, base: 162 }, ...extra,
+  plis: { equipe: 0, points: 95 }, ...extra,
 });
 
 test('manche saisie par équipe, preneur dans l’une ou l’autre', () => {
   assert.deepEqual(calculerManche(manche()).points, [190, 70]);
-  const autre = manche({ preneur: 3, plis: { equipe: 0, points: 67, base: 162 } });
+  const autre = manche({ preneur: 3, plis: { equipe: 0, points: 67 } });
   assert.deepEqual(calculerManche(autre).points, [70, 190]);
 });
 
@@ -102,16 +104,28 @@ test('pas de belote à sans atout', () => {
   assert.deepEqual(calculerManche(manche({ couleur: 'sa', belotes: [1, 0] })).points, [190, 70]);
 });
 
-test('tout atout saisi sur 258', () => {
+test('valeur des cartes : le total fait 162 à chaque contrat', () => {
+  const somme = (v) => Object.values(v).reduce((s, n) => s + n, 0);
+  assert.equal(somme(CARTES.atout) + 3 * somme(CARTES.autres) + DERNIER_PLI, 162);
+  assert.equal(4 * somme(CARTES.ta) + DERNIER_PLI, 162);
+  assert.equal(4 * somme(CARTES.sa) + DERNIER_PLI, 162);
+});
+
+test('anciennes manches saisies sur 258 : converties sans changer le score', () => {
   const m = manche({ couleur: 'ta', contrat: 80, plis: { equipe: 1, points: 128, base: 258 } });
-  assert.equal(plisEquipe(m, 0), 82);
-  assert.equal(calculerManche(m).reussi, true);
+  const p = { id: 'a', date: 1, cible: 1000, joueurs: ['A', 'B', 'C', 'D'], manches: [m] };
+  const lue = lireExport(JSON.stringify({ appli: 'coinche', version: 1, parties: [p] }))[0].manches[0];
+  assert.deepEqual(lue.plis, { equipe: 1, points: 80 });
+  assert.equal(calculerManche(lue).raison, 'Réussi : 82 pour un contrat de 80');
+  globalThis.localStorage = { getItem: () => JSON.stringify({ parties: [p], courante: 'a', brouillon: { partie: 'a', index: null, manche: m } }) };
+  const etat = charger();
+  assert.deepEqual([etat.parties[0].manches[0].plis, etat.brouillon.manche.plis], [lue.plis, lue.plis]);
 });
 
 test('contrôle de la saisie', () => {
   assert.equal(probleme(nouvelleManche()), 'Choisis le preneur');
   assert.equal(probleme(manche()), null);
-  assert.match(probleme(manche({ plis: { equipe: 0, points: 163, base: 162 } })), /Maximum 162/);
+  assert.match(probleme(manche({ plis: { equipe: 0, points: 163 } })), /Maximum 162/);
   assert.match(probleme(manche({ contrat: 'capot' })), /Capot réussi/);
 });
 
@@ -119,7 +133,7 @@ test('fin de partie : la plus haute gagne, égalité = une manche de plus', () =
   const partie = (cible, ...manches) => etatPartie({ cible, manches });
   assert.equal(partie(1000, manche()).gagnant, null);
   assert.equal(partie(190, manche()).gagnant, 0);
-  const miroir = manche({ preneur: 2, plis: { equipe: 1, points: 95, base: 162 } });
+  const miroir = manche({ preneur: 2, plis: { equipe: 1, points: 95 } });
   const egal = partie(200, manche(), miroir);
   assert.deepEqual([egal.totaux, egal.gagnant, egal.egalite], [[260, 260], null, true]);
 });
