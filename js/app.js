@@ -14,7 +14,7 @@ let vue = { nom: etat.brouillon ? 'manche' : 'partie' };
 let formPartie = null; // saisie de « Nouvelle partie »
 let remplacer = true; // pavé numérique : le prochain chiffre remplace le nombre affiché
 
-const DERNIER_BOUTON = 200;
+const DERNIER_BOUTON = 170;
 const MAX_SUITES = 4;
 const SUITES = ['tierce', 'cinquante', 'cent'];
 const CARRES = { carreValets: 'Valets', carre9: '9', carreAs: 'As', carre10: '10', carreRois: 'Rois', carreDames: 'Dames' };
@@ -172,44 +172,61 @@ function vueManche() {
   const p = partie(b.partie);
   const m = b.manche;
   const etape = contratPret(m) && b.etape ? 1 : 0;
-  const titre = etape === 0
-    ? (b.index === null ? `Manche ${p.manches.length + 1}<small class="nom">${h(p.joueurs[m.donneur ?? p.donneur])} distribue</small>` : `Modifier la manche ${b.index + 1}`)
-    : `<span class="nom">${h(p.joueurs[m.preneur])}</span><span>· ${nomContrat(m.contrat)} ${signe(m.couleur)}${m.mult > 1 ? ` ×${m.mult}` : ''}</span>`;
   const manque = probleme(m);
-  const bloque = etape === 0 ? !contratPret(m) || equipeAnnonces(m) === 'egalite' : manque !== null;
+  const bloque = etape === 0 ? !contratPret(m) : manque !== null;
   const texte = bloque ? manque : etape === 0 ? 'Suivant' : 'Enregistrer la manche';
+  const donneur = b.index === null ? m.donneur ?? p.donneur : m.donneur;
+  // Sur l'onglet Plis, l'onglet Contrat rappelle ce qui a été annoncé.
+  const contrat = etape === 0 ? ETAPES[0]
+    : `<span class="rappel"><span class="nom">${h(p.joueurs[m.preneur])}</span><span>${nomContrat(m.contrat)} ${signe(m.couleur)}${m.mult > 1 ? ` ×${m.mult}` : ''}</span></span>`;
 
   return {
     cle: etape,
-    tete: `<h1 class="titre">${titre}</h1>${bouton('annulerManche', 'Annuler', { classe: 'lien' })}
-      <div class="choix etapes">${ETAPES.map((t, i) =>
+    tete: `<div class="ligne"><h1>Manche ${(b.index ?? p.manches.length) + 1}</h1>
+        <p class="donneur">${donneur === null ? '' : `${pastille(p, donneur)} ${b.index === null ? 'distribue' : 'a distribué'}`}</p>
+        ${bouton('annulerManche', '✕', { classe: 'croix', label: 'Annuler' })}</div>
+      <div class="choix etapes">${[contrat, ETAPES[1]].map((t, i) =>
     bouton('etape', t, { valeur: i, actif: etape === i, off: i > 0 && !contratPret(m) })).join('')}</div>`,
-    corps: etape === 0 ? etapeContrat(p, m) + bonus(p, m, b.index === null) : etapePlis(p, m),
-    pied: (etape ? resultat(p, m, manque) : '')
-      + bouton(etape === 0 ? 'suivant' : 'validerManche', texte, { classe: 'principal', off: bloque }),
+    corps: etape === 0 ? etapeContrat(p, m, b.index === null) : etapePlis(p, m),
+    // Deux suites se valent : la question prend la place du bouton, sans rien décaler.
+    pied: (etape ? resultat(p, m, manque) : '') + (contratPret(m) && equipeAnnonces(m) === 'egalite'
+      ? departage(p)
+      : bouton(etape === 0 ? 'suivant' : 'validerManche', texte, { classe: 'principal', off: bloque })),
   };
 }
 
-function etapeContrat(p, m) {
+const departage = (p) => `<div class="choix equipes" role="group" aria-label="Qui a la plus haute annonce ?">
+  ${[0, 'aucune', 1].map((v) => bouton('departage', v === 'aucune' ? 'Aucune' : deuxNoms(p, v),
+    { valeur: v, classe: v === 'aucune' ? '' : `plein e${v}` })).join('')}</div>`;
+
+/** Tout le contrat sur un seul écran : les hauteurs s'adaptent au téléphone. */
+function etapeContrat(p, m, nouvelle) {
   const { contratMin, contratMax, contratPas, coinche, surcoinche } = REGLES;
   const contrats = [];
   for (let c = contratMin; c <= contratMax; c += contratPas) contrats.push(c);
   const hauts = contrats.filter((c) => c > DERNIER_BOUTON);
   const haut = hauts.includes(m.contrat);
-  const valeur = (c) => bouton('contrat', nomContrat(c), { valeur: c, actif: m.contrat === c });
+  const valeur = (c) => bouton('contrat', nomContrat(c), { valeur: c, actif: m.contrat === c, classe: typeof c === 'number' ? '' : c });
 
-  return groupe('Qui prend ?', `<div class="quatre">${[0, 1, 2, 3].map((j) =>
-    bouton('preneur', `<span class="nom">${h(p.joueurs[j])}</span>`, { valeur: j, actif: m.preneur === j, classe: `e${equipeDe(j)}` })).join('')}</div>`)
-    + groupe('Couleur', `<div class="six">${Object.entries(COULEURS).map(([id, c]) =>
-      bouton('couleur', signe(id), { valeur: id, actif: m.couleur === id, label: c.nom })).join('')}</div>`)
-    + groupe('Contrat', `<div class="cinq">${contrats.filter((c) => c <= DERNIER_BOUTON).map(valeur).join('')}
-        <select data-i="contrat" class="${haut ? 'choisi' : ''}" aria-label="Contrat au-dessus de ${DERNIER_BOUTON}">
-          <option value="" ${haut ? '' : 'selected'} disabled>+ de ${DERNIER_BOUTON}</option>
-          ${hauts.map((c) => `<option value="${c}" ${m.contrat === c ? 'selected' : ''}>${c}</option>`).join('')}
-        </select></div>
-        <div class="deux">${valeur('capot')}${valeur('generale')}</div>`)
-    + groupe('Coinche', `<div class="choix">${[[1, 'Non'], [coinche, 'Coinché'], [surcoinche, 'Surcoinché']]
-      .map(([v, t]) => bouton('mult', t, { valeur: v, actif: m.mult === v })).join('')}</div>`);
+  return `<div class="contrat">
+    <h2>Qui prend ?</h2>
+    <div class="quatre">${[0, 1, 2, 3].map((j) =>
+    bouton('preneur', `<span class="nom">${h(p.joueurs[j])}</span>`, { valeur: j, actif: m.preneur === j, classe: `e${equipeDe(j)}` })).join('')}</div>
+    <div class="six" role="group" aria-label="Couleur">${Object.entries(COULEURS).map(([id, c]) =>
+    bouton('couleur', signe(id), { valeur: id, actif: m.couleur === id, label: c.nom })).join('')}</div>
+    <div class="valeurs" role="group" aria-label="Contrat">${contrats.filter((c) => c <= DERNIER_BOUTON).map(valeur).join('')}
+      <select data-i="contrat" class="${haut ? 'choisi' : ''}" aria-label="Contrat au-dessus de ${DERNIER_BOUTON}">
+        <option value="" ${haut ? '' : 'selected'} disabled>${hauts[0]}+</option>
+        ${hauts.map((c) => `<option value="${c}" ${m.contrat === c ? 'selected' : ''}>${c}</option>`).join('')}
+      </select>${valeur('capot')}${valeur('generale')}</div>
+    <div class="choix" role="group" aria-label="Coinche">${[[1, 'Normal'], [coinche, 'Coinché'], [surcoinche, 'Surcoinché']]
+    .map(([v, t]) => bouton('mult', t, { valeur: v, actif: m.mult === v })).join('')}</div>
+    <div class="deux">${panneau(p, m, 0)}${panneau(p, m, 1)}</div>
+    <div class="bilan" aria-live="polite">${bilanAnnonces(p, m)}</div>
+    <div class="deux speciaux">
+      ${bouton('carre8', 'Carré de 8 : annule', { actif: m.carre8 })}
+      ${bouton('carre7', 'Carré de 7 : redonne', { off: !nouvelle })}</div>
+  </div>`;
 }
 
 function etapePlis(p, m) {
@@ -244,67 +261,41 @@ function aideComptage(couleur) {
     <caption>8 et 7 : 0 point. Dernier pli : +${DERNIER_PLI}.</caption></table>`;
 }
 
-/** Équipe 1, aucune ou équipe 2 : pour la belote et les annonces à égalité. */
-function choixEquipe(action, p, choisie, aucune, valeurAucune = '') {
-  const eq = (e) => bouton(action, deuxNoms(p, e), { valeur: e, actif: choisie === e, classe: `e${e}`, label: nomEquipe(p, e) });
-  return `<div class="choix equipes">${eq(0)}${bouton(action, 'Aucune', { valeur: valeurAucune, actif: aucune })}${eq(1)}</div>`;
-}
-
 const compteur = (action, cle, n, nom, { moins, plus }) => `<div class="compteur${n ? ' plein' : ''}">
   ${bouton(action, '−', { valeur: `${cle},-1`, off: !moins, label: `${nom} en moins` })}<output>${n}</output>
   ${bouton(action, '+', { valeur: `${cle},1`, off: !plus, label: `${nom} en plus` })}</div>`;
 
-/** Belote et annonces. La zone belote garde la même hauteur à toutes les couleurs. */
-function bonus(p, m, nouvelle) {
-  let belote;
-  if (m.couleur === 'ta') {
-    const reste = m.belotes[0] + m.belotes[1] < 4;
-    belote = `<div class="deux">${[0, 1].map((e) => `<div class="tuile e${e}">
-      <span class="nom">${h(nomEquipe(p, e))}</span>
-      ${compteur('beloteTA', e, m.belotes[e], `Belote, ${nomEquipe(p, e)}`, { moins: m.belotes[e], plus: reste })}</div>`).join('')}</div>`;
-  } else if (m.couleur === 'sa') {
-    belote = '<p class="sans">Pas de belote à sans atout</p>';
-  } else {
-    const b = m.belotes[0] ? 0 : m.belotes[1] ? 1 : null;
-    belote = choixEquipe('belote', p, b, b === null);
-  }
-
+/** Belote, suites et carrés d'une équipe. */
+function panneau(p, m, e) {
+  const equipe = nomEquipe(p, e);
   const marque = equipeAnnonces(m);
-  const panneau = (e) => {
-    const liste = m.annonces.listes[e];
-    const nombre = (id) => liste.filter((x) => x === id).length;
-    const suites = SUITES.map((id) => {
-      const { nom } = ANNONCES[id];
-      const n = nombre(id);
-      return `<div class="suite"><span>${nom}<small>${valeurAnnonce(id, m.couleur)}</small></span>
-        ${compteur('suite', `${e},${id}`, n, `${nom}, ${nomEquipe(p, e)}`, { moins: !m.carre8 && n, plus: !m.carre8 && n < MAX_SUITES })}</div>`;
-    }).join('');
-    const carres = Object.entries(CARRES).map(([id, nom]) => {
-      const points = valeurAnnonce(id, m.couleur);
-      return bouton('carre', `${nom}<small>${points}</small>`,
-        { valeur: `${e},${id}`, actif: nombre(id) > 0, off: m.carre8 || !points, label: `${ANNONCES[id].nom}, ${points} points, ${nomEquipe(p, e)}` });
-    }).join('');
-    return `<div class="panneau e${e}${marque === 1 - e || m.carre8 ? ' perd' : ''}">
-      <h3 class="nom">${h(nomEquipe(p, e))}</h3>${suites}<h4>Carrés</h4><div class="trois">${carres}</div></div>`;
-  };
+  const liste = m.annonces.listes[e];
+  const nombre = (id) => liste.filter((x) => x === id).length;
+  const ligne = (nom, points, n, action, cle, boutons, classe = '') => `<div class="suite ${classe}"><span>${nom}<small>${points}</small></span>
+    ${compteur(action, cle, n, `${nom}, ${equipe}`, boutons)}</div>`;
 
-  let bilan;
-  if (marque === 'egalite' || (!m.carre8 && m.annonces.egalite !== null)) {
-    const choix = m.annonces.egalite;
-    bilan = `<p>Égalité : qui a la plus haute ?</p>${choixEquipe('departage', p, choix, choix === 'aucune', 'aucune')}`;
-  } else if (m.carre8) bilan = '<p>Carré de 8 : aucune annonce ne compte</p>';
-  else if (marque === null) bilan = '<p>Seule l’équipe qui a la plus forte annonce marque</p>';
-  else {
-    const total = m.annonces.listes[marque].reduce((t, id) => t + valeurAnnonce(id, m.couleur), 0);
-    bilan = `<p><b>${h(nomEquipe(p, marque))}</b> : ${total} points d’annonces</p>`;
-  }
+  const max = m.couleur === 'sa' ? 0 : m.couleur === 'ta' ? 4 - m.belotes[1 - e] : 1;
+  const belote = ligne('Belote', max ? REGLES.belote : 'non', m.belotes[e], 'belote', e, { moins: m.belotes[e], plus: m.belotes[e] < max });
+  const suites = SUITES.map((id) => ligne(ANNONCES[id].nom, valeurAnnonce(id, m.couleur), nombre(id), 'suite', `${e},${id}`,
+    { moins: !m.carre8 && nombre(id), plus: !m.carre8 && nombre(id) < MAX_SUITES })).join('');
+  const carres = Object.entries(CARRES).map(([id, nom]) => {
+    const points = valeurAnnonce(id, m.couleur);
+    return bouton('carre', `${nom}<small>${points}</small>`,
+      { valeur: `${e},${id}`, actif: nombre(id) > 0, off: m.carre8 || !points, label: `${ANNONCES[id].nom}, ${points} points, ${equipe}` });
+  }).join('');
+  return `<section class="panneau e${e}" aria-label="${h(equipe)}"><h3 class="nom">${h(equipe)}</h3>${belote}
+    <div class="annonces${marque === 1 - e || m.carre8 ? ' perd' : ''}">${suites}<h4>Carrés</h4><div class="trois">${carres}</div></div></section>`;
+}
 
-  return groupe('Belote', `<div class="belote">${belote}</div>`)
-    + groupe('Annonces', `<div class="deux">${panneau(0)}${panneau(1)}</div>
-      <div class="bilan" aria-live="polite">${bilan}</div>
-      <div class="deux">
-        ${bouton('carre8', 'Carré de 8<small>annule les annonces</small>', { actif: m.carre8 })}
-        ${bouton('carre7', 'Carré de 7<small>on redistribue</small>', { off: !nouvelle })}</div>`);
+function bilanAnnonces(p, m) {
+  const marque = equipeAnnonces(m);
+  const { listes, egalite } = m.annonces;
+  if (m.carre8) return 'Carré de 8 : aucune annonce ne compte';
+  if (marque === 'egalite') return '<b>Égalité : qui a la plus haute ?</b>';
+  const changer = egalite === null ? '' : bouton('departage', 'Changer', { valeur: '', classe: 'lien' });
+  if (marque === null) return egalite === null ? 'Seule la plus forte annonce marque' : `Égalité : personne ne marque ${changer}`;
+  const total = listes[marque].reduce((t, id) => t + valeurAnnonce(id, m.couleur), 0);
+  return `<b class="nom">${h(nomEquipe(p, marque))}</b> : ${total} d’annonces ${changer}`;
 }
 
 /** Résultat en direct. Toujours la même hauteur, pour que rien ne bouge. */
@@ -502,8 +493,11 @@ const SAISIE = {
     remplacer = false;
   },
   tousPlis: (m, v) => { m.tousPlis = m.tousPlis === Number(v) ? null : Number(v); remplacer = true; },
-  belote: (m, v) => { m.belotes = [0, 1].map((e) => (v === String(e) ? 1 : 0)); },
-  beloteTA: (m, v) => { const [e, n] = v.split(',').map(Number); m.belotes[e] += n; },
+  belote: (m, v) => {
+    const [e, n] = v.split(',').map(Number);
+    m.belotes[e] += n;
+    if (m.couleur !== 'ta' && n > 0) m.belotes[1 - e] = 0; // une seule belote à la couleur
+  },
   suite: (m, v) => {
     const [e, id, n] = v.split(',');
     const listes = structuredClone(m.annonces.listes);
@@ -519,7 +513,7 @@ const SAISIE = {
     if (!avait) listes[e].push(id);
     changerAnnonces(m, listes);
   },
-  departage: (m, v) => { m.annonces.egalite = v === 'aucune' ? v : Number(v); },
+  departage: (m, v) => { m.annonces.egalite = v === '' ? null : v === 'aucune' ? v : Number(v); },
   carre8: (m) => { m.carre8 = !m.carre8; },
 };
 
@@ -682,7 +676,21 @@ fichier.addEventListener('change', async () => {
   }
 });
 
+/**
+ * Installée sur iPhone, l'appli peut recevoir une hauteur plus petite que l'écran :
+ * une bande vide apparaît en bas. On mesure ce qui manque, et le CSS le rattrape.
+ */
+function remplirEcran() {
+  const racine = document.documentElement.style;
+  racine.setProperty('--manque', '0px');
+  if (!navigator.standalone || innerWidth > innerHeight) return;
+  const manque = screen.height - $('app').offsetHeight;
+  if (manque > 0 && manque < 100) racine.setProperty('--manque', `${manque}px`);
+}
+
 enregistrer();
 afficher();
+remplirEcran();
+addEventListener('resize', remplirEcran);
 navigator.storage?.persist?.();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
