@@ -1,5 +1,5 @@
 // Données gardées sur le téléphone, export et import.
-import { cartesACompter, convertir258, nouvelleManche, probleme } from './calcul.js';
+import { cartesACompter, convertir258, nouvelleManche, ORDRE_HABITUEL, ordreValable, probleme } from './calcul.js';
 import { ANNONCES, COULEURS, REGLES } from './config.js';
 
 const CLE = 'coinche';
@@ -89,7 +89,9 @@ function nettoyerPartie(p) {
     joueurs: p.joueurs.map((j) => String(j).slice(0, 20)), cible: p.cible, manches,
     // Qui distribue la prochaine manche. Tiré au sort pour les parties d'avant cette fonction.
     donneur: entier(p.donneur, 0, 3) ? p.donneur : Math.floor(Math.random() * 4),
-    sens: p.sens === -1 ? -1 : 1,
+    // Avant, on ne choisissait qu'un sens autour de la table.
+    ordre: ordreValable(p.ordre) ? p.ordre : p.sens === -1 ? [0, 3, 1, 2] : [...ORDRE_HABITUEL],
+    ordreChoisi: p.ordreChoisi === true,
   };
 }
 

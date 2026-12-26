@@ -27,12 +27,28 @@ export function melanger(liste) {
 /** Équipe (0 ou 1) d'un joueur (0 à 3). */
 export const equipeDe = (joueur) => (joueur < 2 ? 0 : 1);
 
-/** Ordre de distribution : les partenaires se font face, donc les équipes alternent. */
-export const ordreTable = (sens) => (sens === -1 ? [0, 3, 1, 2] : [0, 2, 1, 3]);
+/** Ordre de distribution de départ : les partenaires se font face, donc les équipes alternent. */
+export const ORDRE_HABITUEL = [0, 2, 1, 3];
 
-export function donneurSuivant(donneur, sens) {
-  const ordre = ordreTable(sens);
-  return ordre[(ordre.indexOf(donneur) + 1) % 4];
+export const ordreValable = (o) => Array.isArray(o) && o.length === 4 && [0, 1, 2, 3].every((j) => o.includes(j));
+
+export const donneurSuivant = (donneur, ordre) => ordre[(ordre.indexOf(donneur) + 1) % 4];
+
+/**
+ * Classement au doigt : le joueur touché prend la place suivante, les autres gardent leur ordre.
+ * faits : nombre de places déjà choisies. Le 4e se déduit, donc 3 appuis suffisent (retour à 0).
+ */
+export function classer(ordre, faits, joueur) {
+  const place = ordre.indexOf(joueur) < faits ? 0 : faits; // retoucher un joueur classé : on recommence par lui
+  const reste = ordre.filter((j) => j !== joueur);
+  return { ordre: [...reste.slice(0, place), joueur, ...reste.slice(place)], faits: (place + 1) % 3 };
+}
+
+/** L'ordre suit les personnes : si les mêmes 4 noms changent d'équipe, chacun garde son rang. Sinon null. */
+export function ordreDesNoms(noms, joueurs) {
+  const cles = joueurs.map((n) => n.trim().toLowerCase());
+  const ordre = noms.map((n) => cles.indexOf(n.trim().toLowerCase()));
+  return !cles.includes('') && ordreValable(ordre) ? ordre : null;
 }
 
 /**
@@ -234,8 +250,8 @@ export function probleme(manche) {
   }
   if (m.tousPlis !== null) return null;
   if (m.cartes) {
-    if (!nombreCartes(m.cartes.compte)) return 'Touche les cartes gagnées';
-    return m.cartes.dernier === null ? 'Qui a fait le dernier pli ?' : null;
+    if (m.cartes.dernier === null) return 'Qui a fait le dernier pli ?';
+    return nombreCartes(m.cartes.compte) ? null : 'Touche les cartes gagnées';
   }
   if (m.plis.points === null) return 'Entre les points aux plis';
   if (m.plis.points > R.totalPlis) return `Maximum ${R.totalPlis} points aux plis`;

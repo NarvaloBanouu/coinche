@@ -199,38 +199,29 @@ input::placeholder { color: #8c8169; }
 .compteur output { text-align: center; border-radius: 8px; line-height: 28px; }
 .compteur.plein output { background: var(--eq, var(--texte)); color: #fff; }
 
+/* Ordre de distribution : le numéro de chacun, sans déplacer les noms */
+.rangs button { height: 66px; padding: 0 6px; display: grid; align-content: center; justify-items: center; gap: 3px; font-size: 15px; }
+.rangs i { width: 28px; height: 28px; border-radius: 50%; background: var(--eq); color: #fff; font: 700 17px/28px -apple-system, system-ui, sans-serif; }
+.rangs .attente i { background: none; box-shadow: inset 0 0 0 1.5px var(--eq); color: var(--eq); opacity: .55; }
+
+.rangs + .aide { white-space: nowrap; }
+
+/* Le petit « i » de la page Contrat, et son tableau */
+.contrat { position: relative; }
+.contrat .infos { position: absolute; top: -8px; right: 0; height: 32px; display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--vert); }
+.infos i { width: 20px; height: 20px; border-radius: 50%; background: var(--vert); color: #fff; font: italic 700 14px/20px var(--serif); }
+.valeursAnnonces table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 16px; }
+.valeursAnnonces th { text-align: left; font-weight: 450; white-space: nowrap; }
+.valeursAnnonces tr > * { padding: 6px 0; }
+.valeursAnnonces tr > :not(:first-child) { width: 21%; text-align: center; font-variant-numeric: tabular-nums; }
+.valeursAnnonces thead th { font-size: 13px; color: var(--doux); }
+.valeursAnnonces tbody tr > * { border-top: 1px solid var(--trait); }
+.valeursAnnonces .ici { background: rgb(233 185 73 / .25); font-weight: 700; color: var(--texte); }
+
 /* Joueurs habituels */
 .habitues { display: flex; flex-wrap: wrap; gap: 8px; }
 .habitues button { height: 38px; padding: 0 14px; font-size: 16px; border-radius: 19px; }
 .liens { display: flex; }
-
-/* Page « En jeu » */
-.choix.troisEtapes { grid-auto-columns: auto; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); }
-#corps:has(.affiche) { gap: 14px; }
-.affiche { flex: 1 0 auto !important; max-height: 400px; display: flex; flex-direction: column; justify-content: space-evenly; align-items: center; text-align: center; background: var(--ivoire); border-radius: 24px; box-shadow: inset 0 6px var(--eq), var(--ombre); padding: 16px 14px 14px; }
-.affiche .qui { display: flex; justify-content: center; gap: 6px; max-width: 100%; font-size: 21px; line-height: 28px; }
-.affiche .qui b { color: var(--eq); font-weight: 700; }
-.affiche .annonce { font: 600 68px/76px var(--serif); color: var(--encre); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.affiche .annonce .signe { font-size: 62px; }
-.affiche .annonce.long, .affiche .annonce.long .signe { font-size: 43px; }
-.affiche .annonce .rouge { color: var(--coeur); }
-.tampon { font-weight: 700; font-size: 17px; line-height: 30px; padding: 0 16px; border-radius: 10px; background: var(--or); color: #3a2600; }
-.tampon.normal { background: none; color: var(--doux); font-weight: 450; }
-.but { align-self: stretch; margin-top: 8px; padding: 10px 8px; border-radius: 16px; background: var(--tapis); color: #fffaf0; }
-.but p { line-height: 50px; white-space: nowrap; }
-.but .nombre { font: 600 44px/50px var(--serif); font-variant-numeric: tabular-nums; margin-right: 8px; }
-.but span { font-size: 20px; font-weight: 600; }
-.but small { display: block; font-size: 14px; line-height: 18px; }
-.centre { text-align: center; }
-@container appli (max-height: 700px) {
-  #corps:has(.affiche) { gap: 9px; }
-  .affiche { padding: 12px 12px 10px; }
-  .affiche .annonce { font-size: 48px; line-height: 52px; }
-  .affiche .annonce .signe { font-size: 44px; }
-  .but { padding: 6px 8px; margin-top: 4px; }
-  .but p { line-height: 40px; }
-  .but .nombre { font-size: 36px; line-height: 40px; }
-}
 
 /* Bilan de la partie */
 .victoire button { margin-top: 12px; width: 100%; height: 42px; background: rgb(255 255 255 / .55); box-shadow: none; }

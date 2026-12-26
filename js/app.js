@@ -1,8 +1,8 @@
 // Affichage et actions. Les règles et le calcul sont dans config.js et calcul.js.
 import { ANNONCES, CARTES, COULEURS, DERNIER_PLI, REGLES } from './config.js';
 import {
-  bilanPartie, calculerManche, cartesACompter, donneurSuivant, equipeAnnonces, equipeDe, estContratTousPlis, etatPartie, joueursHabituels, melanger, nombreCartes, nouvelleManche,
-  objectifPlis, ordreTable, plisEquipe, pointsAnnonces, pointsBelote, probleme, totalCartes, valeurAnnonce,
+  bilanPartie, calculerManche, cartesACompter, classer, donneurSuivant, equipeAnnonces, equipeDe, estContratTousPlis, etatPartie, joueursHabituels, melanger, nombreCartes, nouvelleManche,
+  objectifPlis, ORDRE_HABITUEL, ordreDesNoms, plisEquipe, pointsAnnonces, pointsBelote, probleme, totalCartes, valeurAnnonce,
 } from './calcul.js';
 import {
   compterScores, distribuerManche, echangerNoms, feterVictoire, glisserPage, tamponner, tirerDonneur,
@@ -24,9 +24,8 @@ const MAX_SUITES = 4;
 const SUITES = ['tierce', 'cinquante', 'cent'];
 const CARRES = { carreValets: 'Valets', carre9: '9', carreAs: 'As', carre10: '10', carreRois: 'Rois', carreDames: 'Dames' };
 const CONTRAT = 0;
-const JEU = 1;
-const PLIS = 2;
-const ETAPES = ['Contrat', 'En jeu', 'Plis'];
+const PLIS = 1;
+const ETAPES = ['Contrat', 'Plis'];
 
 // ---------- Outils ----------
 
@@ -56,9 +55,8 @@ const pastille = (p, j) => `<b class="pastille e${equipeDe(j)}">${h(p.joueurs[j]
 
 /** Les 4 joueurs dans l'ordre de distribution, à partir de celui qui distribue. */
 function tour(p) {
-  const ordre = [p.donneur];
-  while (ordre.length < 4) ordre.push(donneurSuivant(ordre.at(-1), p.sens));
-  return ordre;
+  const i = p.ordre.indexOf(p.donneur);
+  return [...p.ordre.slice(i), ...p.ordre.slice(0, i)];
 }
 
 /** Le contrat, dessiné comme une petite carte à jouer. */
@@ -142,14 +140,14 @@ function feuilleBilan(p) {
         ${fait('Plus grosse manche', `${grosse.points} points`, `manche ${grosse.index + 1}, ${h(nomEquipe(p, grosse.equipe))}`)}
         ${fait('Contrats réussis', `${reussis} sur ${n}`, `${n - reussis} chuté${n - reussis > 1 ? 's' : ''}`)}
       </dl>
-      <div class="preneurs">${ordreTable(p.sens).map((j) => `<div class="e${equipeDe(j)}"><span class="nom">${h(p.joueurs[j])}</span>
+      <div class="preneurs">${p.ordre.map((j) => `<div class="e${equipeDe(j)}"><span class="nom">${h(p.joueurs[j])}</span>
         <b>${joueurs[j].pris ? sur(j) : '–'}</b></div>`).join('')}</div>
     </section>`;
 }
 
 /** Avant la première manche : la table, avec chacun à sa place et le donneur en lumière. */
 function tableVide(p) {
-  const [bas, droite, haut, gauche] = ordreTable(p.sens);
+  const [bas, droite, haut, gauche] = p.ordre;
   const place = (j, cote) => `<b class="pastille place ${cote} e${equipeDe(j)}${j === p.donneur ? ' ici' : ''}" data-j="${j}"><span class="nom">${h(p.joueurs[j])}</span></b>`;
   return `<div class="vide">
     <div class="table">${place(haut, 'haut')}${place(gauche, 'gauche')}<i aria-hidden="true">♦\uFE0E</i>${place(droite, 'droite')}${place(bas, 'bas')}</div>
@@ -183,14 +181,23 @@ function aideInstallation() {
     puis « Sur l’écran d’accueil ». Les parties commencées dans Safari ne suivent pas.</p>`;
 }
 
-function vueNouvelle() {
-  formPartie ??= {
-    joueurs: [...(etat.parties[0]?.joueurs ?? ['', '', '', ''])],
-    cible: etat.parties[0]?.cible ?? REGLES.scoresCibles[0],
-    donneur: null, // null : tirage au sort
-    sens: etat.parties[0]?.sens ?? 1,
+/** Le formulaire de partie, prérempli avec les réglages d'une autre. donneur null : tirage au sort. */
+function formulaire(p, plus = {}) {
+  const joueurs = [...(p?.joueurs ?? ['', '', '', ''])];
+  const ordre = [...(p?.ordre ?? ORDRE_HABITUEL)];
+  return {
+    joueurs, ordre, faits: 0, donneur: null, cible: p?.cible ?? REGLES.scoresCibles[0],
+    // Une fois l'ordre choisi à la main, il suit les noms, même si les équipes changent.
+    noms: p?.ordreChoisi ? ordre.map((j) => joueurs[j]) : null,
+    ...plus,
   };
+}
+
+function vueNouvelle() {
+  formPartie ??= formulaire(etat.parties[0]);
   const f = formPartie;
+  if (f.noms) f.ordre = ordreDesNoms(f.noms, f.joueurs) ?? f.ordre;
+  const nomJoueur = (j) => `<span class="nom">${h(f.joueurs[j].trim() || `Joueur ${j + 1}`)}</span>`;
   const champ = (j) => `<input type="text" data-i="joueur" data-v="${j}" value="${h(f.joueurs[j])}" maxlength="20"
     placeholder="Joueur ${j + 1}" aria-label="Joueur ${j + 1}" autocomplete="off" autocapitalize="words" enterkeyhint="done">`;
   const equipe = (e) => groupe(`Équipe ${e + 1}`, `<div class="deux">${champ(e * 2)}${champ(e * 2 + 1)}</div>`, `e${e}`);
@@ -213,16 +220,22 @@ function vueNouvelle() {
     bouton('cible', s, { valeur: s, actif: f.cible === s })).join('')}</div>
         <label class="libre">Autre score <input type="text" inputmode="numeric" data-i="cible" data-v="" maxlength="5"
           value="${REGLES.scoresCibles.includes(f.cible) ? '' : h(f.cible ?? '')}" placeholder="1500"></label>`)}
+      ${groupe('Ordre de distribution', `
+        <div class="quatre rangs">${[0, 1, 2, 3].map((j) => {
+    const rang = f.ordre.indexOf(j);
+    return bouton('ranger', `<i>${rang + 1}</i>${nomJoueur(j)}`,
+      { valeur: j, classe: `e${equipeDe(j)}${f.faits && rang >= f.faits ? ' attente' : ''}`, label: `${f.joueurs[j].trim() || `Joueur ${j + 1}`}, numéro ${rang + 1}` });
+  }).join('')}</div>
+        <p class="aide" aria-live="polite">${f.faits ? `Touche maintenant le ${f.faits + 1}e joueur.` : 'Pour changer, touche-les dans l’ordre.'}</p>`)}
       ${groupe(f.id ? 'Qui distribue la prochaine manche ?' : 'Qui distribue en premier ?', `
-        <div class="quatre">${ordreTable(f.sens).map((j) => bouton('donneur', `<span class="nom">${h(f.joueurs[j].trim() || `Joueur ${j + 1}`)}</span>`,
+        <div class="quatre">${[0, 1, 2, 3].map((j) => bouton('donneur', nomJoueur(j),
     { valeur: j, actif: f.donneur === j, classe: `e${equipeDe(j)}` })).join('')}</div>
-        <div class="${f.id ? 'un' : 'deux'}">${f.id ? '' : bouton('donneur', 'Au hasard', { valeur: 'hasard', actif: f.donneur === null })}
-          ${bouton('sens', 'Changer de sens')}</div>`)}`,
+        ${f.id ? '' : `<div class="un">${bouton('donneur', 'Au hasard', { valeur: 'hasard', actif: f.donneur === null })}</div>`}`)}`,
     pied: bouton('commencer', f.id ? 'Enregistrer' : 'Commencer', { classe: 'principal', off: !f.cible }),
   };
 }
 
-// ---------- Écran : saisie d'une manche : contrat, en jeu, plis ----------
+// ---------- Écran : saisie d'une manche : contrat, puis plis ----------
 
 const contratPret = (m) => m.preneur !== null && m.couleur !== null && m.contrat !== null;
 
@@ -231,11 +244,10 @@ function vueManche() {
   const p = partie(b.partie);
   const m = b.manche;
   const nouvelle = b.index === null;
-  // Une manche déjà jouée passe directement du contrat aux plis.
-  const etape = !contratPret(m) || !b.etape ? CONTRAT : nouvelle ? b.etape : PLIS;
+  const etape = contratPret(m) && b.etape ? PLIS : CONTRAT;
   const manque = probleme(m);
   const bloque = etape === PLIS ? manque !== null : !contratPret(m);
-  const [action, texte] = [['suivant', 'Suivant'], ['compter', 'Compter les plis'], ['validerManche', 'Enregistrer la manche']][etape];
+  const [action, texte] = [['suivant', 'Suivant'], ['validerManche', 'Enregistrer la manche']][etape];
   const donneur = b.index === null ? m.donneur ?? p.donneur : m.donneur;
   // Sur l'onglet Plis, l'onglet Contrat rappelle ce qui a été annoncé.
   const contrat = etape !== PLIS ? ETAPES[0]
@@ -246,15 +258,33 @@ function vueManche() {
     tete: `<div class="ligne"><h1>Manche ${(b.index ?? p.manches.length) + 1}</h1>
         <p class="donneur">${donneur === null ? '' : `${pastille(p, donneur)} ${b.index === null ? 'distribue' : 'a distribué'}`}</p>
         ${bouton('annulerManche', '✕', { classe: 'croix', label: 'Annuler' })}</div>
-      <div class="choix etapes${nouvelle ? ' troisEtapes' : ''}">${(nouvelle ? [CONTRAT, JEU, PLIS] : [CONTRAT, PLIS]).map((i) =>
+      <div class="choix etapes">${[CONTRAT, PLIS].map((i) =>
     bouton('etape', i ? ETAPES[i] : contrat, { valeur: i, actif: etape === i, off: i > 0 && !contratPret(m) })).join('')}</div>`,
-    corps: etape === CONTRAT ? etapeContrat(p, m, nouvelle) : etape === JEU ? etapeJeu(p, m, donneur) : etapePlis(p, m),
+    corps: etape === CONTRAT ? etapeContrat(p, m, nouvelle) : etapePlis(p, m),
     // Deux suites se valent : la question prend la place du bouton, sans rien décaler.
     pied: (etape === PLIS ? resultat(p, m, manque) : '') + (contratPret(m) && equipeAnnonces(m) === 'egalite'
       ? departage(p)
       : bouton(action, bloque ? manque : texte, { classe: 'principal', off: bloque })),
-    feuille: vue.annonces ? feuilleAnnonces(p, m) : '',
+    feuille: vue.infos ? feuilleInfos(m.couleur) : vue.annonces ? feuilleAnnonces(p, m) : '',
   };
+}
+
+/** Ce que vaut chaque annonce selon le contrat. La colonne du contrat choisi est mise en avant. */
+function feuilleInfos(couleur) {
+  const choisie = couleur === null ? -1 : couleur === 'ta' ? 1 : couleur === 'sa' ? 2 : 0;
+  const ligne = (nom, valeurs, balise = 'td') => `<tr><th scope="row">${nom}</th>${valeurs.map((v, i) =>
+    `<${balise}${i === choisie ? ' class="ici"' : ''}>${v}</${balise}>`).join('')}</tr>`;
+  const { belote } = REGLES;
+  return `<button type="button" class="voile" data-a="fermerInfos" data-v="" aria-label="Fermer"></button>
+    <section class="feuille valeursAnnonces" role="dialog" aria-modal="true" aria-label="Valeur des annonces">
+      <h2>Valeur des annonces</h2>
+      <table><thead>${ligne('', ['Couleur', 'Tout atout', 'Sans atout'], 'th')}</thead><tbody>
+        ${ligne('Belote', [belote, belote, '–'])}
+        ${Object.values(ANNONCES).map((a) => ligne(a.nom, [a.points, a.points, a.sansAtout || '0'])).join('')}
+      </tbody></table>
+      <p class="aide">Carré de 8 : annule tout, sauf la belote.<br>Carré de 7 : on redistribue.</p>
+      ${bouton('fermerInfos', 'OK', { classe: 'principal' })}
+    </section>`;
 }
 
 /** Correction des annonces depuis l'onglet Plis, sans changer de page. */
@@ -305,7 +335,7 @@ function etapeContrat(p, m, nouvelle) {
   const valeur = (c) => bouton('contrat', nomContrat(c), { valeur: c, actif: m.contrat === c, classe: typeof c === 'number' ? '' : c });
 
   return `<div class="contrat">
-    <h2>Qui prend ?</h2>
+    <h2>Qui prend ?</h2>${bouton('infos', '<i aria-hidden="true">i</i>Valeur des annonces', { classe: 'lien infos' })}
     <div class="quatre">${[0, 1, 2, 3].map((j) =>
     bouton('preneur', `<span class="nom">${h(p.joueurs[j])}</span>`, { valeur: j, actif: m.preneur === j, classe: `e${equipeDe(j)}` })).join('')}</div>
     <div class="six" role="group" aria-label="Couleur">${Object.entries(COULEURS).map(([id, c]) =>
@@ -323,38 +353,6 @@ function etapeContrat(p, m, nouvelle) {
       ${bouton('carre8', 'Carré de 8 : annule', { actif: m.carre8 })}
       ${bouton('carre7', 'Carré de 7 : redonne', { off: !nouvelle })}</div>
   </div>`;
-}
-
-/** Pendant la manche : le contrat en grand et ce qu'il faut faire, lisibles depuis toute la table. */
-function etapeJeu(p, m, donneur) {
-  const { points, tous, manque, bonus } = objectifPlis(m);
-  const e = equipeDe(m.preneur);
-  let but;
-  let detail;
-  let defense;
-  if (points) {
-    but = `<b class="nombre">${points}</b> <span>aux plis</span>`;
-    if (bonus) detail = `${m.contrat} − ${bonus} d’annonces${points > m.contrat - bonus ? `, mais ${points} minimum` : ''}`;
-    else detail = points > m.contrat ? `${points} est toujours le minimum` : 'Sans belote ni annonce';
-    defense = `${REGLES.totalPlis + 1 - points} points suffisent à la défense pour faire chuter.`;
-  } else if (tous) {
-    but = '<b class="nombre">8 plis</b>';
-    detail = m.contrat === 'generale' ? 'Faits par un seul joueur' : m.contrat === 'capot' ? 'À deux, sans en perdre un seul' : `${m.contrat} est trop haut pour en perdre un seul`;
-    defense = 'Un seul pli suffit à la défense pour faire chuter.';
-  } else {
-    but = '<b class="nombre">Impossible</b>';
-    detail = `Même avec les 8 plis, il manque ${manque} points d’annonces`;
-    defense = 'Ajoute la belote ou les annonces si elles ne sont pas notées.';
-  }
-  return `<section class="affiche e${e}">
-      <p class="qui"><b class="nom">${h(p.joueurs[m.preneur])}</b> prend</p>
-      <p class="annonce${m.contrat === 'generale' ? ' long' : ''}">${nomContrat(m.contrat)} ${signe(m.couleur)}</p>
-      <p class="tampon${m.mult > 1 ? '' : ' normal'}">${m.mult > 1 ? `${nomMult(m.mult)} ×${m.mult}` : 'Non coinché'}</p>
-      <div class="but"><small>${h(nomEquipe(p, e))} : il faut</small><p>${but}</p><small>${detail}</small></div>
-    </section>
-    <p class="aide centre">${defense}</p>
-    ${groupe('Belote et annonces', rappelAnnonces(p, m))}
-    ${donneur === null ? '' : `<p class="aide centre">${pastille(p, donneurSuivant(donneur, p.sens))} joue en premier</p>`}`;
 }
 
 function etapePlis(p, m) {
@@ -396,11 +394,11 @@ function tapisCartes(p, m) {
     { valeur: `${id},1`, off: n >= max, classe: 'plus', label: `${complet}, ${valeur} points : ${n} sur ${max}, ajouter` })}
       ${bouton('compte', '−', { valeur: `${id},-1`, off: !n, classe: 'moins', label: `${complet} en moins` })}</div>`;
   }).join('');
-  return `<div class="gagnees e${equipe}">
+  return `<div class="dernier"><span>Dernier pli<small>+${DERNIER_PLI}</small></span><div class="choix equipes" role="group" aria-label="Qui a fait le dernier pli ?">
+      ${[0, 1].map((e) => bouton('dernierPli', deuxNoms(p, e), { valeur: e, actif: dernier === e, classe: `e${e}` })).join('')}</div></div>
+    <div class="gagnees e${equipe}">
       <p><span class="nom">Cartes de <b>${h(nomEquipe(p, equipe))}</b></span>${bouton('effacerCartes', 'Effacer', { classe: 'lien', off: !nombreCartes(compte) })}</p>
-      <div class="jeu${m.couleur === 'ta' || m.couleur === 'sa' ? ' large' : ''}">${cartes}</div></div>
-    <div class="dernier"><span>Dernier pli<small>+${DERNIER_PLI}</small></span><div class="choix equipes" role="group" aria-label="Qui a fait le dernier pli ?">
-      ${[0, 1].map((e) => bouton('dernierPli', deuxNoms(p, e), { valeur: e, actif: dernier === e, classe: `e${e}` })).join('')}</div></div>`;
+      <div class="jeu${m.couleur === 'ta' || m.couleur === 'sa' ? ' large' : ''}">${cartes}</div></div>`;
 }
 
 /** Valeur des cartes pour le contrat en cours, de la plus forte à la plus faible. */
@@ -451,12 +449,21 @@ function bilanAnnonces(p, m) {
   return `<b class="nom">${h(nomEquipe(p, marque))}</b> : ${total} d’annonces ${changer}`;
 }
 
+/** Tant que rien n'est compté : ce que le preneur doit faire aux plis, annonces déduites. */
+function objectif(m) {
+  if (estContratTousPlis(m.contrat)) return 'Le résultat s’affichera ici';
+  const { points, tous, manque } = objectifPlis(m);
+  const nom = m.contrat;
+  if (points) return `Pour réussir ${nom}, il faut ${points} aux plis`;
+  return tous ? `Pour réussir ${nom}, il faut les 8 plis` : `${nom} impossible : il manque ${manque} points`;
+}
+
 /** Résultat en direct. Toujours la même hauteur, pour que rien ne bouge. */
 function resultat(p, m, manque) {
   const r = manque ? null : calculerManche(m);
   const pts = (e) => `<b class="e${e}">${r ? r.points[e] : '–'}</b>`;
   return `<div class="resultat" aria-live="polite">${pts(0)}
-    <p class="${r ? (r.reussi ? 'ok' : 'ko') : ''}">${r ? h(r.raison) : 'Le résultat s’affichera ici'}</p>${pts(1)}</div>`;
+    <p class="${r ? (r.reussi ? 'ok' : 'ko') : ''}">${r ? h(r.raison) : objectif(m)}</p>${pts(1)}</div>`;
 }
 
 // ---------- Écran : historique ----------
@@ -633,8 +640,7 @@ function choisirCamp(m, e) {
 // Actions de la saisie : modifient la manche, puis tout est sauvegardé et réaffiché.
 const SAISIE = {
   etape: (m, v) => { etat.brouillon.etape = Number(v); remplacer = true; },
-  suivant: () => { etat.brouillon.etape = etat.brouillon.index === null ? JEU : PLIS; remplacer = true; },
-  compter: () => { etat.brouillon.etape = PLIS; remplacer = true; },
+  suivant: () => { etat.brouillon.etape = PLIS; remplacer = true; },
   preneur: (m, v) => {
     m.preneur = Number(v);
     if (m.cartes ? !nombreCartes(m.cartes.compte) : m.plis.points === null) m.plis.equipe = equipeDe(m.preneur);
@@ -721,17 +727,21 @@ const ACTIONS = {
   nouvelle: () => { formPartie = null; aller('nouvelle'); },
   revanche: () => {
     const p = partieVue();
-    formPartie = { joueurs: [...p.joueurs], cible: p.cible, donneur: null, sens: p.sens };
+    formPartie = formulaire(p);
     aller('nouvelle');
   },
   reglages: () => {
     const p = partieVue();
-    formPartie = { id: p.id, joueurs: [...p.joueurs], cible: p.cible, donneur: p.donneur, sens: p.sens };
+    formPartie = formulaire(p, { id: p.id, donneur: p.donneur });
     aller('nouvelle');
   },
   hasard: () => {
     const origine = melanger([0, 1, 2, 3]);
-    formPartie.joueurs = origine.map((i) => formPartie.joueurs[i]);
+    const f = formPartie;
+    f.joueurs = origine.map((i) => f.joueurs[i]);
+    // Le donneur et l'ordre choisis suivent les personnes, pas les équipes.
+    if (f.donneur !== null) f.donneur = origine.indexOf(f.donneur);
+    if (f.noms) f.ordre = f.ordre.map((j) => origine.indexOf(j));
     afficher();
     echangerNoms(origine);
   },
@@ -743,31 +753,38 @@ const ACTIONS = {
     afficher();
   },
   donneur: (v) => { formPartie.donneur = v === 'hasard' ? null : Number(v); afficher(); },
-  sens: () => { formPartie.sens *= -1; afficher(); },
+  ranger: (v) => {
+    const f = formPartie;
+    Object.assign(f, classer(f.ordre, f.faits, Number(v)));
+    f.noms = f.ordre.map((j) => f.joueurs[j]);
+    afficher();
+  },
   cible: (v) => { formPartie.cible = Number(v); afficher(); },
   commencer: () => {
     const f = formPartie;
     if (!f.cible) return;
     const joueurs = f.joueurs.map((n, i) => n.trim() || `Joueur ${i + 1}`);
     const maj = Date.now();
+    const { ordre } = f;
+    const ordreChoisi = f.noms !== null;
     const donneur = f.donneur ?? Math.floor(Math.random() * 4);
     if (f.id) {
-      Object.assign(partie(f.id), { joueurs, cible: f.cible, donneur, sens: f.sens, maj });
+      Object.assign(partie(f.id), { joueurs, cible: f.cible, donneur, ordre, ordreChoisi, maj });
     } else {
       const id = `${maj.toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-      etat.parties.unshift({ id, date: maj, maj, joueurs, cible: f.cible, donneur, sens: f.sens, manches: [] });
+      etat.parties.unshift({ id, date: maj, maj, joueurs, cible: f.cible, donneur, ordre, ordreChoisi, manches: [] });
       etat.courante = id;
     }
     formPartie = null;
     enregistrer();
     aller('partie');
-    if (!f.id && f.donneur === null) tirerDonneur(ordreTable(f.sens), donneur);
+    if (!f.id && f.donneur === null) tirerDonneur(ordre, donneur);
   },
 
   ajouter: () => ouvrirManche(null),
   passe: () => {
     const p = partieVue();
-    p.donneur = donneurSuivant(p.donneur, p.sens);
+    p.donneur = donneurSuivant(p.donneur, p.ordre);
     p.maj = Date.now();
     enregistrer();
     afficher();
@@ -775,6 +792,8 @@ const ACTIONS = {
   detail: (v) => { vue.detail = Number(v); afficher(); },
   bilan: () => { vue.bilan = true; afficher(); },
   fermerBilan: () => { delete vue.bilan; delete vue.point; afficher(); },
+  infos: () => { vue.infos = true; afficher(); },
+  fermerInfos: () => { delete vue.infos; afficher(); },
   annoncer: () => { vue.annonces = true; afficher(); },
   fermerAnnonces: () => { delete vue.annonces; afficher(); },
   fermerDetail: () => { delete vue.detail; afficher(); },
@@ -803,7 +822,7 @@ const ACTIONS = {
     if (manche.cartes) manche.plis.points = manche.tousPlis === null ? plisEquipe(manche, manche.plis.equipe) : null;
     if (index === null) {
       p.manches.push(manche);
-      p.donneur = donneurSuivant(manche.donneur ?? p.donneur, p.sens);
+      p.donneur = donneurSuivant(manche.donneur ?? p.donneur, p.ordre);
     } else p.manches[index] = manche;
     p.maj = Date.now();
     fermerManche();
@@ -873,6 +892,7 @@ document.addEventListener('pointermove', lireCourbe);
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.matches('input')) e.target.blur();
   if (e.key === 'Escape' && vue.detail !== undefined) ACTIONS.fermerDetail();
+  if (e.key === 'Escape' && vue.infos) ACTIONS.fermerInfos();
   if (e.key === 'Escape' && vue.bilan) ACTIONS.fermerBilan();
   if (e.key === 'Escape' && vue.annonces) ACTIONS.fermerAnnonces();
 });
