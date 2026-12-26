@@ -1,7 +1,7 @@
 // Affichage et actions. Les règles et le calcul sont dans config.js et calcul.js.
 import { ANNONCES, CARTES, COULEURS, DERNIER_PLI, REGLES } from './config.js';
 import {
-  bilanPartie, calculerManche, cartesACompter, classer, donneurSuivant, equipeAnnonces, equipeDe, estContratTousPlis, etatPartie, joueursHabituels, melanger, nombreCartes, nouvelleManche,
+  alterner, bilanPartie, calculerManche, cartesACompter, classer, donneurSuivant, equipeAnnonces, equipeDe, estContratTousPlis, etatPartie, joueursHabituels, melanger, nombreCartes, nouvelleManche,
   objectifPlis, ORDRE_HABITUEL, ordreDesNoms, plisEquipe, pointsAnnonces, pointsBelote, probleme, totalCartes, valeurAnnonce,
 } from './calcul.js';
 import {
@@ -14,8 +14,9 @@ const $ = (id) => document.getElementById(id);
 const fichier = $('fichier');
 
 const etat = charger();
-// Écran affiché : partie, nouvelle, manche, historique ou regles.
-let vue = { nom: etat.brouillon ? 'manche' : 'partie' };
+// Écran affiché : accueil, partie, nouvelle, manche, historique ou regles.
+// Une saisie en cours est rouverte directement, sinon on arrive sur le menu.
+let vue = { nom: etat.brouillon ? 'manche' : 'accueil' };
 let formPartie = null; // saisie de « Nouvelle partie »
 let remplacer = true; // pavé numérique : le prochain chiffre remplace le nombre affiché
 
@@ -44,6 +45,11 @@ const bouton = (action, texte, { valeur = '', actif, classe = '', label, off } =
   + (actif === undefined ? '' : ` aria-pressed="${actif}"`)
   + (label ? ` aria-label="${h(label)}"` : '')
   + `${off ? ' disabled' : ''}>${texte}</button>`;
+
+const icone = (nom) => `<svg class="icone" viewBox="0 0 24 24" aria-hidden="true">${ICONES[nom]}</svg>`;
+
+/** Titre d'un écran, avec la flèche qui ramène au menu. */
+const titreEcran = (titre) => `<div class="titreEcran">${bouton('onglet', icone('retour'), { valeur: 'accueil', classe: 'fleche', label: 'Retour au menu' })}<h1>${titre}</h1></div>`;
 
 const groupe = (titre, corps, classe = '') => `<section class="groupe ${classe}"><h2>${titre}</h2>${corps}</section>`;
 const signe = (c) => `<span class="signe${COULEURS[c].rouge ? ' rouge' : ''}">${COULEURS[c].signe}</span>`;
@@ -97,7 +103,7 @@ function vuePartie() {
   }
 
   return {
-    tete: `<h1>Partie en ${p.cible}</h1><div class="liens">${lignes ? bouton('bilan', 'Bilan', { classe: 'lien' }) : ''}${bouton('reglages', 'Modifier', { classe: 'lien' })}</div>
+    tete: `${titreEcran(`Partie en ${p.cible}`)}<div class="liens">${lignes ? bouton('bilan', 'Bilan', { classe: 'lien' }) : ''}${bouton('reglages', 'Modifier', { classe: 'lien' })}</div>
       <div class="scores">${equipe(0)}${equipe(1)}</div>`,
     // La manche la plus récente est en bas, juste au-dessus du bouton.
     corps: (lignes ? `<ol class="manches">${lignes}</ol>` : tableVide(p)) + message,
@@ -172,6 +178,36 @@ function feuilleManche(p, i, r) {
     </section>`;
 }
 
+// ---------- Écran : menu d'entrée ----------
+
+function vueAccueil() {
+  const enCours = etat.parties.filter((p) => etatPartie(p).gagnant === null);
+  const finies = etat.parties.length - enCours.length;
+  const p = enCours.find((x) => x.id === etat.courante) ?? enCours[0];
+  const ligne = (action, nom, titre, detail, { valeur, classe = '' } = {}) => bouton(action,
+    `<span class="rond">${icone(nom)}</span><span class="texte"><b>${titre}</b>${detail}</span>${icone('suite')}`, { valeur, classe: `ligneMenu ${classe}` });
+  const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
+  let reprendre = '';
+  if (p) {
+    const { totaux } = etatPartie(p);
+    reprendre = ligne('ouvrir', 'jouer', 'Reprendre la partie', [0, 1].map((e) =>
+      `<small class="score"><span class="nom">${h(nomEquipe(p, e))}</span><span>${totaux[e]}</span></small>`).join(''), { valeur: p.id, classe: 'premier' });
+  }
+  return {
+    corps: `<div class="accueil">
+      <div class="eventail" aria-hidden="true"><i>♠\uFE0E</i><i class="rouge">♦\uFE0E</i><i class="rouge">♥\uFE0E</i></div>
+      <div class="marque"><h1>Coinche</h1><p>Le compteur de vos parties</p></div>
+      ${aideInstallation()}
+      ${reprendre}
+      ${ligne('nouvelle', 'plus', 'Nouvelle partie', '<small>Équipes, score et distribution</small>', { classe: p ? '' : 'premier' })}
+      <div class="deux">
+        ${bouton('onglet', `${icone('historique')}<b>Historique</b><small>${enCours.length > 1 ? `${enCours.length} en cours` : etat.parties.length ? pluriel(etat.parties.length, 'partie') : 'Vide'}</small>`, { valeur: 'historique', classe: 'tuile' })}
+        ${bouton('onglet', `${icone('regles')}<b>Règles</b><small>Points et annonces</small>`, { valeur: 'regles', classe: 'tuile' })}
+      </div></div>`,
+    pied: `<p class="finies"><span class="signe rouge">♥\uFE0E</span> ${finies ? pluriel(finies, 'partie terminée').replace('partie terminées', 'parties terminées') : 'Aucune partie terminée'}</p>`,
+  };
+}
+
 // ---------- Écran : nouvelle partie (et réglages d'une partie) ----------
 
 function aideInstallation() {
@@ -186,7 +222,7 @@ function formulaire(p, plus = {}) {
   const joueurs = [...(p?.joueurs ?? ['', '', '', ''])];
   const ordre = [...(p?.ordre ?? ORDRE_HABITUEL)];
   return {
-    joueurs, ordre, faits: 0, donneur: null, cible: p?.cible ?? REGLES.scoresCibles[0],
+    joueurs, ordre, attend2e: false, donneur: null, cible: p?.cible ?? REGLES.scoresCibles[0],
     // Une fois l'ordre choisi à la main, il suit les noms, même si les équipes changent.
     noms: p?.ordreChoisi ? ordre.map((j) => joueurs[j]) : null,
     ...plus,
@@ -210,11 +246,10 @@ function vueNouvelle() {
       return bouton('habitue', h(n), { valeur: n, actif: j >= 0, classe: j >= 0 ? `e${equipeDe(j)}` : '', off: j < 0 && !inscrits.includes('') });
     }).join('')}</div><p class="aide">${inscrits.includes('') ? 'Touche un nom pour l’ajouter.' : 'Touche un nom inscrit pour libérer sa place.'}</p>`);
   return {
-    tete: `<h1>${f.id ? 'Modifier la partie' : 'Nouvelle partie'}</h1>
-      ${f.id || partieVue() ? bouton('retour', 'Annuler', { classe: 'lien' }) : ''}`,
+    tete: f.id ? `<h1>Modifier la partie</h1>${bouton('retour', 'Annuler', { classe: 'lien' })}` : titreEcran('Nouvelle partie'),
     // Une fois des manches jouées, les équipes ne changent plus : les scores leur appartiennent.
-    corps: `${aideInstallation()}${equipe(0)}${equipe(1)}${habitues}
-      ${partie(f.id)?.manches.length ? '' : bouton('hasard', `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONES.hasard}</svg>Équipes au hasard`,
+    corps: `${equipe(0)}${equipe(1)}${habitues}
+      ${partie(f.id)?.manches.length ? '' : bouton('hasard', `${icone('hasard')}Équipes au hasard`,
     { classe: 'hasard', off: f.joueurs.filter((n) => n.trim()).length < 3 })}
       ${groupe('Score à atteindre', `<div class="choix">${REGLES.scoresCibles.map((s) =>
     bouton('cible', s, { valeur: s, actif: f.cible === s })).join('')}</div>
@@ -224,9 +259,9 @@ function vueNouvelle() {
         <div class="quatre rangs">${[0, 1, 2, 3].map((j) => {
     const rang = f.ordre.indexOf(j);
     return bouton('ranger', `<i>${rang + 1}</i>${nomJoueur(j)}`,
-      { valeur: j, classe: `e${equipeDe(j)}${f.faits && rang >= f.faits ? ' attente' : ''}`, label: `${f.joueurs[j].trim() || `Joueur ${j + 1}`}, numéro ${rang + 1}` });
+      { valeur: j, classe: `e${equipeDe(j)}${f.attend2e && rang % 2 ? ' attente' : ''}`, label: `${f.joueurs[j].trim() || `Joueur ${j + 1}`}, numéro ${rang + 1}` });
   }).join('')}</div>
-        <p class="aide" aria-live="polite">${f.faits ? `Touche maintenant le ${f.faits + 1}e joueur.` : 'Pour changer, touche-les dans l’ordre.'}</p>`)}
+        <p class="aide" aria-live="polite">${f.attend2e ? 'Puis le 2e, dans l’autre équipe.' : 'Pour changer, touche le 1er, puis le 2e.'}</p>`)}
       ${groupe(f.id ? 'Qui distribue la prochaine manche ?' : 'Qui distribue en premier ?', `
         <div class="quatre">${[0, 1, 2, 3].map((j) => bouton('donneur', nomJoueur(j),
     { valeur: j, actif: f.donneur === j, classe: `e${equipeDe(j)}` })).join('')}</div>
@@ -477,7 +512,7 @@ function vueHistorique() {
       ${bouton('supprimerPartie', '✕', { valeur: p.id, classe: 'croix', label: `Supprimer la partie ${nomEquipe(p, 0)} contre ${nomEquipe(p, 1)}` })}</li>`;
   }).join('');
   return {
-    tete: '<h1>Historique</h1>',
+    tete: titreEcran('Historique'),
     corps: `${lignes ? `<ul class="parties">${lignes}</ul>` : '<p class="vide">Tes parties apparaîtront ici.</p>'}
       ${groupe('Sauvegarde', `<p class="aide">Pour garder une copie ou changer de téléphone.</p>
         <div class="deux">${bouton('exporter', 'Exporter', { off: !lignes })}${bouton('importer', 'Importer')}</div>`)}`,
@@ -531,15 +566,19 @@ function vueRegles() {
       <h2>Fin de partie</h2>
       <p>On finit la manche. L’équipe la plus haute au-dessus du score cible gagne. À égalité, on joue une manche de plus.</p>
     </article>`.replace(/ ([:;?!»])/g, '\u00A0$1');
-  return { tete: '<h1>Nos règles</h1>', corps };
+  return { tete: titreEcran('Nos règles'),
+    pied: bouton('onglet', 'Retour au menu', { valeur: 'accueil' }), corps };
 }
 
 // ---------- Affichage ----------
 
-const VUES = { partie: vuePartie, nouvelle: vueNouvelle, manche: vueManche, historique: vueHistorique, regles: vueRegles };
+const VUES = { accueil: vueAccueil, partie: vuePartie, nouvelle: vueNouvelle, manche: vueManche, historique: vueHistorique, regles: vueRegles };
 const ICONES = {
   hasard: '<path d="M3 7h3.5c2 0 3.3 1 4.3 2.7l2.4 4.6c1 1.7 2.3 2.7 4.3 2.7H21M3 17h3.5c2 0 3.3-1 4.3-2.7M13.2 9.7C14.2 8 15.5 7 17.5 7H21M18.5 4.5 21 7l-2.5 2.5M18.5 14.5 21 17l-2.5 2.5"/>',
-  partie: '<rect x="4" y="5" width="10" height="14" rx="2"/><path d="M17 6.5l2.2.6a1.6 1.6 0 0 1 1.1 2L17.8 18"/>',
+  retour: '<path d="M14.5 5 8 12l6.5 7"/>',
+  suite: '<path d="M9.5 6l5.5 6-5.5 6"/>',
+  plus: '<path d="M12 5.5v13M5.5 12h13"/>',
+  jouer: '<path fill="currentColor" d="M9 6.5v11l8.5-5.5z"/>',
   historique: '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/>',
   regles: '<path d="M5 5.5C7.5 4.5 10 5 12 6.5c2-1.5 4.5-2 7-1v13c-2.5-1-5-.5-7 1-2-1.5-4.5-2-7-1zM12 6.5v13"/>',
 };
@@ -578,19 +617,15 @@ function afficher() {
   }
   $('app').dataset.vue = vue.nom;
   $('app').inert = Boolean(v.feuille);
-  const actif = vue.nom === 'nouvelle' ? 'partie' : vue.nom;
-  $('onglets').hidden = vue.nom === 'manche';
-  $('onglets').innerHTML = [['partie', 'Partie'], ['historique', 'Historique'], ['regles', 'Règles']].map(([n, t]) =>
-    `<button type="button" data-a="onglet" data-v="${n}"${actif === n ? ' aria-current="page"' : ''}>
-      <svg viewBox="0 0 24 24" aria-hidden="true">${ICONES[n]}</svg>${t}</button>`).join('');
   // Une partie s'ouvre sur sa dernière manche ; on remonte pour voir les précédentes.
-  // À faire en dernier : la barre d'onglets change la hauteur de la liste.
+  // À faire en dernier : le bas de l'écran change la hauteur de la liste.
   if (ecran !== dernier) $('corps').scrollTop = vue.nom === 'partie' ? $('corps').scrollHeight : 0;
   dernier = ecran;
 }
 
 function aller(nom) {
   vue = { nom };
+  document.querySelector('.pluie')?.remove(); // la fête reste sur l'écran de victoire
   remplacer = true;
   afficher();
 }
@@ -723,7 +758,7 @@ function saisir(action, valeur) {
 
 const ACTIONS = {
   onglet: (v) => { formPartie = null; aller(v); },
-  retour: () => { formPartie = null; aller('partie'); },
+  retour: () => { formPartie = null; aller('partie'); }, // depuis « Modifier la partie »
   nouvelle: () => { formPartie = null; aller('nouvelle'); },
   revanche: () => {
     const p = partieVue();
@@ -741,7 +776,7 @@ const ACTIONS = {
     f.joueurs = origine.map((i) => f.joueurs[i]);
     // Le donneur et l'ordre choisis suivent les personnes, pas les équipes.
     if (f.donneur !== null) f.donneur = origine.indexOf(f.donneur);
-    if (f.noms) f.ordre = f.ordre.map((j) => origine.indexOf(j));
+    if (f.noms) f.ordre = alterner(f.ordre.map((j) => origine.indexOf(j)));
     afficher();
     echangerNoms(origine);
   },
@@ -755,7 +790,7 @@ const ACTIONS = {
   donneur: (v) => { formPartie.donneur = v === 'hasard' ? null : Number(v); afficher(); },
   ranger: (v) => {
     const f = formPartie;
-    Object.assign(f, classer(f.ordre, f.faits, Number(v)));
+    Object.assign(f, classer(f.ordre, f.attend2e, Number(v)));
     f.noms = f.ordre.map((j) => f.joueurs[j]);
     afficher();
   },

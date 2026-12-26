@@ -27,28 +27,38 @@ export function melanger(liste) {
 /** Équipe (0 ou 1) d'un joueur (0 à 3). */
 export const equipeDe = (joueur) => (joueur < 2 ? 0 : 1);
 
-/** Ordre de distribution de départ : les partenaires se font face, donc les équipes alternent. */
+/** Ordre de distribution de départ. */
 export const ORDRE_HABITUEL = [0, 2, 1, 3];
+
+/** Les partenaires se font face, donc les équipes alternent toujours. On garde le 1er et on replace les autres. */
+export function alterner(ordre) {
+  const [premier, ...suite] = ordre;
+  const partenaire = suite.find((j) => equipeDe(j) === equipeDe(premier));
+  const [a, b] = suite.filter((j) => j !== partenaire);
+  return [premier, a, partenaire, b];
+}
 
 export const ordreValable = (o) => Array.isArray(o) && o.length === 4 && [0, 1, 2, 3].every((j) => o.includes(j));
 
 export const donneurSuivant = (donneur, ordre) => ordre[(ordre.indexOf(donneur) + 1) % 4];
 
 /**
- * Classement au doigt : le joueur touché prend la place suivante, les autres gardent leur ordre.
- * faits : nombre de places déjà choisies. Le 4e se déduit, donc 3 appuis suffisent (retour à 0).
+ * Classement au doigt : on touche le 1er, puis le 2e dans l'autre équipe. Les deux autres se déduisent.
+ * attend2e : le 1er vient d'être choisi. Toucher un joueur de son équipe recommence par lui.
  */
-export function classer(ordre, faits, joueur) {
-  const place = ordre.indexOf(joueur) < faits ? 0 : faits; // retoucher un joueur classé : on recommence par lui
-  const reste = ordre.filter((j) => j !== joueur);
-  return { ordre: [...reste.slice(0, place), joueur, ...reste.slice(place)], faits: (place + 1) % 3 };
+export function classer(ordre, attend2e, joueur) {
+  if (attend2e && equipeDe(joueur) !== equipeDe(ordre[0])) {
+    return { ordre: alterner([ordre[0], joueur, ...ordre.slice(1).filter((j) => j !== joueur)]), attend2e: false };
+  }
+  const i = ordre.indexOf(joueur);
+  return { ordre: [...ordre.slice(i), ...ordre.slice(0, i)], attend2e: true };
 }
 
-/** L'ordre suit les personnes : si les mêmes 4 noms changent d'équipe, chacun garde son rang. Sinon null. */
+/** L'ordre suit les personnes : si les mêmes 4 noms changent d'équipe, on reste au plus près de leur ordre. Sinon null. */
 export function ordreDesNoms(noms, joueurs) {
   const cles = joueurs.map((n) => n.trim().toLowerCase());
   const ordre = noms.map((n) => cles.indexOf(n.trim().toLowerCase()));
-  return !cles.includes('') && ordreValable(ordre) ? ordre : null;
+  return !cles.includes('') && ordreValable(ordre) ? alterner(ordre) : null;
 }
 
 /**

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  arrondi, bilanPartie, calculer, calculerManche, cartesACompter, classer, convertir258, donneurSuivant, equipeAnnonces, equipeDe, etatPartie, melanger, nouvelleManche, joueursHabituels, objectifPlis, ordreDesNoms, ordreValable, plisEquipe, probleme,
+  alterner, arrondi, bilanPartie, calculer, calculerManche, cartesACompter, classer, convertir258, donneurSuivant, equipeAnnonces, equipeDe, etatPartie, melanger, nouvelleManche, joueursHabituels, objectifPlis, ordreDesNoms, ordreValable, plisEquipe, probleme,
 } from '../js/calcul.js';
 import { CARTES, DERNIER_PLI } from '../js/config.js';
 import { charger, lireExport } from '../js/stockage.js';
@@ -184,7 +184,7 @@ test('équipes au hasard : personne ne manque, chaque équipe a la même chance'
 });
 
 test('distribution : chacun son tour, dans l’ordre choisi', () => {
-  for (const ordre of [[0, 2, 1, 3], [0, 1, 2, 3], [3, 1, 0, 2]]) {
+  for (const ordre of [[0, 2, 1, 3], [0, 3, 1, 2], [3, 1, 2, 0]]) {
     let d = ordre[0];
     const tour = ordre.map(() => { const x = d; d = donneurSuivant(d, ordre); return x; });
     assert.deepEqual(tour, ordre);
@@ -192,19 +192,23 @@ test('distribution : chacun son tour, dans l’ordre choisi', () => {
   }
 });
 
-test('classer au doigt : 3 appuis donnent n’importe quel ordre, toujours valable', () => {
-  for (const a of [0, 1, 2, 3]) for (const b of [0, 1, 2, 3]) for (const c of [0, 1, 2, 3]) {
-    if (new Set([a, b, c]).size < 3) continue;
-    let e = { ordre: [0, 2, 1, 3], faits: 0 };
-    for (const j of [a, b, c]) { e = classer(e.ordre, e.faits, j); assert.ok(ordreValable(e.ordre)); }
-    assert.deepEqual(e, { ordre: [a, b, c, 6 - a - b - c], faits: 0 });
+test('classer au doigt : le 1er, puis le 2e dans l’autre équipe, et les équipes alternent toujours', () => {
+  const alterne = (o) => ordreValable(o) && o.every((j, i) => equipeDe(j) !== equipeDe(o[(i + 1) % 4]));
+  for (const depart of [[0, 2, 1, 3], [3, 1, 2, 0]]) for (const a of [0, 1, 2, 3]) for (const b of [0, 1, 2, 3]) {
+    const un = classer(depart, false, a);
+    assert.ok(alterne(un.ordre) && un.ordre[0] === a && un.attend2e);
+    const deux = classer(un.ordre, true, b);
+    assert.ok(alterne(deux.ordre));
+    if (equipeDe(a) === equipeDe(b)) assert.ok(deux.ordre[0] === b && deux.attend2e);
+    else assert.ok(deux.ordre[0] === a && deux.ordre[1] === b && !deux.attend2e);
   }
-  assert.deepEqual(classer([0, 2, 1, 3], 1, 0), { ordre: [0, 2, 1, 3], faits: 1 });
-  assert.deepEqual(classer([3, 1, 0, 2], 2, 1), { ordre: [1, 3, 0, 2], faits: 1 });
+  assert.deepEqual(alterner([0, 1, 2, 3]), [0, 2, 1, 3]);
+  assert.deepEqual(alterner([0, 3, 1, 2]), [0, 3, 1, 2]);
 });
 
-test('ordre : il suit les noms quand les équipes changent', () => {
-  assert.deepEqual(ordreDesNoms(['Ana', 'Bob', 'Cléo', 'Dan'], ['dan', 'Bob ', 'Ana', 'Cléo']), [2, 1, 3, 0]);
+test('ordre : il suit les noms quand les équipes changent, en alternant', () => {
+  assert.deepEqual(ordreDesNoms(['Ana', 'Bob', 'Cléo', 'Dan'], ['Cléo', 'Ana ', 'bob', 'Dan']), [1, 2, 0, 3]);
+  assert.deepEqual(ordreDesNoms(['Ana', 'Bob', 'Cléo', 'Dan'], ['Ana', 'Bob', 'Cléo', 'Dan']), [0, 2, 1, 3]);
   assert.equal(ordreDesNoms(['Ana', 'Bob', 'Cléo', 'Dan'], ['Dan', 'Bob', 'Ana', '']), null);
   assert.equal(ordreDesNoms(['Ana', 'Bob', 'Cléo', 'Dan'], ['Dan', 'Bob', 'Ana', 'Eve']), null);
 });
@@ -213,7 +217,8 @@ test('sauvegardes : l’ancien sens devient un ordre, un ordre abîmé est rempl
   const lire = (plus) => lireExport(JSON.stringify({ appli: 'coinche', parties: [{ id: 'a', date: 1, cible: 1000, joueurs: ['A', 'B', 'C', 'D'], manches: [], donneur: 1, ...plus }] }))[0];
   assert.deepEqual(lire({ sens: 1 }).ordre, [0, 2, 1, 3]);
   assert.deepEqual(lire({ sens: -1 }).ordre, [0, 3, 1, 2]);
-  assert.deepEqual(lire({ ordre: [3, 1, 0, 2], ordreChoisi: true }).ordre, [3, 1, 0, 2]);
+  assert.deepEqual(lire({ ordre: [3, 1, 2, 0], ordreChoisi: true }).ordre, [3, 1, 2, 0]);
+  assert.deepEqual(lire({ ordre: [0, 1, 2, 3] }).ordre, [0, 2, 1, 3]);
   assert.deepEqual(lire({ ordre: [3, 3, 0, 2] }).ordre, [0, 2, 1, 3]);
 });
 
