@@ -1,6 +1,6 @@
 // Données gardées sur le téléphone, export et import.
-import { convertir258, COULEURS_CARTES, nouvelleManche, probleme } from './calcul.js';
-import { ANNONCES, CARTES, COULEURS, REGLES } from './config.js';
+import { cartesACompter, convertir258, nouvelleManche, probleme } from './calcul.js';
+import { ANNONCES, COULEURS, REGLES } from './config.js';
 
 const CLE = 'coinche';
 const vide = () => ({ parties: [], courante: null, brouillon: null });
@@ -16,7 +16,7 @@ export function charger() {
     if (brouillon) {
       brouillon.manche.plis = plisSur162(brouillon.manche.plis);
       brouillon.manche.annonces = annoncesParEquipe(brouillon.manche.annonces);
-      brouillon.manche.cartes = cartesValables(brouillon.manche.cartes);
+      brouillon.manche.cartes = cartesValables(brouillon.manche.cartes, brouillon.manche.couleur);
     }
     return { parties, courante: existe(d.courante) ? d.courante : null, brouillon, parCartes: d.parCartes === true };
   } catch {
@@ -69,14 +69,12 @@ const plisSur162 = ({ equipe, points, base }) =>
 const annoncesParEquipe = ({ listes, egalite = null, equipe, liste }) =>
   ({ listes: listes ?? [0, 1].map((e) => (e === equipe ? liste : [])), egalite });
 
-/** Les cartes touchées, ou null si elles manquent ou sont illisibles (les points saisis restent). */
-function cartesValables(c) {
-  const bon = Array.isArray(c?.liste) && [null, 0, 1].includes(c.dernier) && new Set(c.liste).size === c.liste.length
-    && c.liste.every((id) => {
-      const [couleur, nom] = String(id).split(',');
-      return COULEURS_CARTES.includes(couleur) && Object.hasOwn(CARTES.atout, nom);
-    });
-  return bon ? { liste: c.liste, dernier: c.dernier } : null;
+/** Les cartes comptées, ou null si elles manquent ou sont illisibles (les points saisis restent). */
+function cartesValables(c, couleur) {
+  if (!c?.compte || ![null, 0, 1].includes(c.dernier)) return null;
+  const max = Object.fromEntries((couleur ? cartesACompter(couleur) : []).map((x) => [x.id, x.max]));
+  const bon = Object.entries(c.compte).every(([id, n]) => Object.hasOwn(max, id) && entier(n, 0, max[id]));
+  return bon ? { compte: c.compte, dernier: c.dernier } : null;
 }
 
 const entier = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
@@ -116,7 +114,7 @@ function nettoyerManche(m) {
     propre.donneur = entier(m.donneur, 0, 3) ? m.donneur : null;
     propre.plis = plis;
     propre.annonces = annonces;
-    propre.cartes = cartesValables(m.cartes);
+    propre.cartes = cartesValables(m.cartes, m.couleur);
     propre.carre8 = m.carre8 === true;
     return probleme(propre) ? null : propre;
   } catch {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  arrondi, calculer, calculerManche, convertir258, COULEURS_CARTES, donneurSuivant, equipeAnnonces, equipeDe, etatPartie, melanger, nouvelleManche, plisEquipe, probleme,
+  arrondi, calculer, calculerManche, cartesACompter, convertir258, donneurSuivant, equipeAnnonces, equipeDe, etatPartie, melanger, nouvelleManche, plisEquipe, probleme,
 } from '../js/calcul.js';
 import { CARTES, DERNIER_PLI } from '../js/config.js';
 import { charger, lireExport } from '../js/stockage.js';
@@ -202,39 +202,42 @@ test('parties sans donneur : un donneur valable est choisi, le reste est intact'
   assert.deepEqual(calculerManche(lue.manches[0]).points, [190, 70]);
 });
 
-// Comptage en touchant les cartes
-const NOMS = ['Valet', '9', 'As', '10', 'Roi', 'Dame'];
-const JEU = COULEURS_CARTES.flatMap((c) => NOMS.map((n) => `${c},${n}`));
+// Comptage carte par carte
+const TOUT = (couleur) => Object.fromEntries(cartesACompter(couleur).map((c) => [c.id, c.max]));
 
 test('cartes : tout le jeu et le dernier pli font 162 pour chaque contrat', () => {
   for (const couleur of ['pique', 'coeur', 'carreau', 'trefle', 'ta', 'sa']) {
-    const m = { ...nouvelleManche(), couleur, cartes: { liste: JEU, dernier: 0 } };
+    const m = { ...nouvelleManche(), couleur, cartes: { compte: TOUT(couleur), dernier: 0 } };
     assert.equal(plisEquipe(m, 0), 162, couleur);
     assert.equal(plisEquipe(m, 1), 0, couleur);
   }
 });
 
-test("cartes : l'atout change la valeur, le dernier pli va à la bonne équipe", () => {
-  const cartes = { liste: ['coeur,Valet', 'coeur,9', 'pique,Valet', 'pique,9', 'trefle,As'], dernier: 1 };
+test('cartes : valeurs selon le contrat, le dernier pli va à la bonne équipe', () => {
+  const cartes = { compte: { ValetAtout: 1, '9Atout': 1, As: 2, Valet: 3 }, dernier: 1 };
   const m = { ...nouvelleManche(), preneur: 0, contrat: 80, couleur: 'coeur', cartes };
-  assert.equal(plisEquipe(m, 0), 20 + 14 + 2 + 0 + 11);
-  assert.equal(plisEquipe(m, 1), 162 - 47);
-  assert.equal(plisEquipe({ ...m, couleur: 'ta' }, 0), 14 + 9 + 14 + 9 + 6);
-  assert.equal(plisEquipe({ ...m, couleur: 'sa' }, 0), 2 + 0 + 2 + 0 + 19);
-  assert.equal(plisEquipe({ ...m, cartes: { ...cartes, dernier: 0 } }, 0), 57);
-  assert.equal(plisEquipe({ ...m, plis: { equipe: 1, points: null } }, 1), 57);
+  assert.equal(plisEquipe(m, 0), 20 + 14 + 22 + 6);
+  assert.equal(plisEquipe(m, 1), 162 - 62);
+  assert.equal(plisEquipe({ ...m, cartes: { ...cartes, dernier: 0 } }, 0), 72);
+  assert.equal(plisEquipe({ ...m, plis: { equipe: 1, points: null } }, 1), 72);
+  const compte = { Valet: 2, As: 3 };
+  assert.equal(plisEquipe({ ...m, couleur: 'ta', cartes: { compte, dernier: 1 } }, 0), 28 + 18);
+  assert.equal(plisEquipe({ ...m, couleur: 'sa', cartes: { compte, dernier: 1 } }, 0), 4 + 57);
 });
 
 test('cartes : saisie incomplète signalée, puis relue sans perte', () => {
-  const m = { ...manche(), tousPlis: null, cartes: { liste: [], dernier: 0 } };
+  const m = { ...manche(), couleur: 'pique', tousPlis: null, plis: { equipe: 0, points: 95 }, cartes: { compte: { As: 0 }, dernier: 0 } };
   assert.equal(probleme(m), 'Touche les cartes gagnées');
-  m.cartes = { liste: ['pique,As'], dernier: null };
+  m.cartes = { compte: { As: 1 }, dernier: null };
   assert.equal(probleme(m), 'Qui a fait le dernier pli ?');
   m.cartes.dernier = 0;
   assert.equal(probleme(m), null);
-  const relire = (x) => lireExport(JSON.stringify({ appli: 'coinche', version: 1, parties: [
-    { id: 'a', date: 1, cible: 1000, donneur: 0, joueurs: ['A', 'B', 'C', 'D'], manches: [x] }] }))[0].manches[0];
-  assert.deepEqual(relire(m).cartes, m.cartes);
-  assert.equal(relire({ ...m, cartes: { liste: ['pique,Joker'], dernier: 0 } }).cartes, null);
-  assert.equal(relire({ ...m, cartes: undefined }).cartes, null);
+  const relire = (cartes) => lireExport(JSON.stringify({ appli: 'coinche', version: 1, parties: [
+    { id: 'a', date: 1, cible: 1000, donneur: 0, joueurs: ['A', 'B', 'C', 'D'], manches: [{ ...m, cartes }] }] }))[0].manches[0];
+  assert.deepEqual(relire(m.cartes).cartes, m.cartes);
+  // Illisible, ou saisi avec la version précédente : les points enregistrés restent.
+  for (const c of [undefined, { compte: { As: 5 }, dernier: 0 }, { compte: { Joker: 1 }, dernier: 0 }, { liste: ['pique,As'], dernier: 0 }]) {
+    assert.equal(relire(c).cartes, null);
+    assert.equal(plisEquipe(relire(c), 0), 95);
+  }
 });

@@ -1,7 +1,7 @@
 // Affichage et actions. Les règles et le calcul sont dans config.js et calcul.js.
 import { ANNONCES, CARTES, COULEURS, DERNIER_PLI, REGLES } from './config.js';
 import {
-  calculerManche, COULEURS_CARTES, donneurSuivant, equipeAnnonces, equipeDe, estContratTousPlis, etatPartie, melanger, nouvelleManche, ordreTable, plisEquipe, probleme, totalCartes, valeurAnnonce, valeurCarte,
+  calculerManche, cartesACompter, donneurSuivant, equipeAnnonces, equipeDe, estContratTousPlis, etatPartie, melanger, nombreCartes, nouvelleManche, ordreTable, plisEquipe, probleme, totalCartes, valeurAnnonce,
 } from './calcul.js';
 import {
   compterScores, distribuerManche, echangerNoms, feterVictoire, glisserPage, tamponner, tirerDonneur,
@@ -249,8 +249,8 @@ function etapePlis(p, m) {
     return groupe(capot ? 'Le capot est…' : 'La générale est…', `<div class="issue">${choix.map(([v, t, d]) =>
       bouton('annonceReussie', `<b>${t}</b><small>${d}</small>`, { valeur: v, actif: m.annonceReussie === Boolean(v) })).join('')}</div>`);
   }
-  // Tant que le dernier pli n'est pas indiqué, on montre déjà le total des cartes touchées.
-  const provisoire = (e) => (m.cartes?.liste.length && m.plis.equipe === e ? totalCartes(m.cartes.liste, m.couleur) : '–');
+  // Tant que le dernier pli n'est pas indiqué, on montre déjà le total des cartes comptées.
+  const provisoire = (e) => (m.cartes && nombreCartes(m.cartes.compte) && m.plis.equipe === e ? totalCartes(m.cartes.compte, m.couleur) : '–');
   const points = (e) => plisEquipe(m, e) ?? provisoire(e);
   const camp = (e) => `<div class="camp e${e}">
     ${bouton('campPlis', `${deuxNoms(p, e)}<strong>${points(e)}</strong>`,
@@ -266,24 +266,22 @@ function etapePlis(p, m) {
       ${bouton('chiffre', 0, { valeur: 0 })}${bouton('effacer', '⌫', { valeur: 'un', label: 'Effacer un chiffre' })}</div>`;
 }
 
-/** Les cartes qui valent des points : une ligne par couleur, l'atout en premier. */
+/** Un gros bouton par carte : chaque appui en ajoute une. */
 function tapisCartes(p, m) {
   const { equipe } = m.plis;
-  const { liste, dernier } = m.cartes;
-  const noms = m.couleur === 'sa' ? ['As', '10', 'Roi', 'Dame', 'Valet'] : ['Valet', '9', 'As', '10', 'Roi', 'Dame'];
-  const court = { Valet: 'V', Roi: 'R', Dame: 'D' };
-  const lignes = [...COULEURS_CARTES].sort((a, b) => (b === m.couleur) - (a === m.couleur));
-  const jeu = lignes.map((c) => noms.map((nom) => {
-    const valeur = valeurCarte(c, nom, m.couleur);
-    if (!valeur) return '<i></i>';
-    return bouton('cartePli', `<b>${court[nom] ?? nom}${signe(c)}</b><small>${valeur}</small>`, {
-      valeur: `${c},${nom}`, actif: liste.includes(`${c},${nom}`), classe: c === m.couleur ? 'atout' : '',
-      label: `${nom} de ${COULEURS[c].nom.toLowerCase()}, ${valeur} points`,
-    });
-  }).join('')).join('');
+  const { compte, dernier } = m.cartes;
+  const cartes = cartesACompter(m.couleur).map(({ id, nom, valeur, max, atout }) => {
+    const n = compte[id] ?? 0;
+    const autre = max === 3;
+    const complet = `${nom}${atout ? " d'atout" : autre ? ' hors atout' : ''}`;
+    return `<div class="pile${atout ? ' atout' : ''}${n ? ' plein' : ''}">
+      ${bouton('compte', `<b>${autre ? 'Autre valet' : nom}${atout ? signe(m.couleur) : ''}</b><small>${valeur} pts</small><output>${n}</output>`,
+    { valeur: `${id},1`, off: n >= max, classe: 'plus', label: `${complet}, ${valeur} points : ${n} sur ${max}, ajouter` })}
+      ${bouton('compte', '−', { valeur: `${id},-1`, off: !n, classe: 'moins', label: `${complet} en moins` })}</div>`;
+  }).join('');
   return `<div class="gagnees e${equipe}">
-      <p><span class="nom">Cartes de <b>${h(nomEquipe(p, equipe))}</b></span>${bouton('effacerCartes', 'Effacer', { classe: 'lien', off: !liste.length })}</p>
-      <div class="jeu${m.couleur === 'sa' ? ' cinq' : ''}">${jeu}</div></div>
+      <p><span class="nom">Cartes de <b>${h(nomEquipe(p, equipe))}</b></span>${bouton('effacerCartes', 'Effacer', { classe: 'lien', off: !nombreCartes(compte) })}</p>
+      <div class="jeu${m.couleur === 'ta' || m.couleur === 'sa' ? ' large' : ''}">${cartes}</div></div>
     <div class="dernier"><span>Dernier pli<small>+${DERNIER_PLI}</small></span><div class="choix equipes" role="group" aria-label="Qui a fait le dernier pli ?">
       ${[0, 1].map((e) => bouton('dernierPli', deuxNoms(p, e), { valeur: e, actif: dernier === e, classe: `e${e}` })).join('')}</div></div>`;
 }
@@ -475,7 +473,7 @@ function aller(nom) {
 
 // ---------- Actions ----------
 
-const aucuneCarte = () => ({ liste: [], dernier: null });
+const aucuneCarte = () => ({ compte: {}, dernier: null });
 
 function ouvrirManche(index) {
   const p = partieVue();
@@ -498,13 +496,19 @@ function changerAnnonces(m, listes) {
 
 function changerCouleur(m, c) {
   if (c === 'sa' || (c !== 'ta' && m.belotes[0] + m.belotes[1] > 1)) m.belotes = [0, 0];
+  // Les cartes à compter ne sont pas les mêmes à la couleur, à tout atout et à sans atout.
+  const genre = (x) => (x === 'ta' || x === 'sa' ? x : 'couleur');
+  if (genre(c) !== genre(m.couleur)) {
+    if (m.cartes) m.cartes = aucuneCarte();
+    etat.brouillon.cartes = null;
+  }
   m.couleur = c;
   changerAnnonces(m, m.annonces.listes.map((l) => l.filter((id) => valeurAnnonce(id, c))));
 }
 
 function choisirCamp(m, e) {
   const { equipe, points } = m.plis;
-  // En mode cartes, on corrige seulement l'équipe : les cartes touchées restent.
+  // En mode cartes, on corrige seulement l'équipe : les cartes comptées restent.
   if (m.cartes) m.plis.equipe = e;
   else if (equipe !== e) m.plis = { equipe: e, points: points === null ? null : REGLES.totalPlis - points };
 }
@@ -515,7 +519,7 @@ const SAISIE = {
   suivant: () => { etat.brouillon.etape = 1; remplacer = true; },
   preneur: (m, v) => {
     m.preneur = Number(v);
-    if (m.cartes ? !m.cartes.liste.length : m.plis.points === null) m.plis.equipe = equipeDe(m.preneur);
+    if (m.cartes ? !nombreCartes(m.cartes.compte) : m.plis.points === null) m.plis.equipe = equipeDe(m.preneur);
   },
   couleur: changerCouleur,
   contrat: (m, v) => { m.contrat = Number(v) || v; m.annonceReussie = null; },
@@ -536,7 +540,7 @@ const SAISIE = {
     m.tousPlis = null;
     remplacer = false;
   },
-  // On garde les cartes déjà touchées si on change d'avis.
+  // On garde les cartes déjà comptées si on change d'avis.
   comptage: (m, v) => {
     const b = etat.brouillon;
     if ((v === 'cartes') === Boolean(m.cartes)) return;
@@ -551,9 +555,9 @@ const SAISIE = {
     etat.parCartes = v === 'cartes';
     remplacer = true;
   },
-  cartePli: (m, v) => {
-    const { liste } = m.cartes;
-    m.cartes.liste = liste.includes(v) ? liste.filter((id) => id !== v) : [...liste, v];
+  compte: (m, v) => {
+    const [id, n] = v.split(',');
+    m.cartes.compte[id] = (m.cartes.compte[id] ?? 0) + Number(n);
     m.tousPlis = null;
   },
   effacerCartes: (m) => { m.cartes = aucuneCarte(); m.tousPlis = null; },

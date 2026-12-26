@@ -135,7 +135,7 @@ export const nouvelleManche = () => ({
   contrat: null,
   mult: 1,
   plis: { equipe: 0, points: null }, // points saisis pour une équipe, sur 162
-  // Comptage en touchant les cartes : { liste: ['pique,As', …], dernier: équipe du dernier pli }.
+  // Comptage carte par carte : { compte: { As: 2, … }, dernier: équipe du dernier pli }.
   // Ce sont les cartes gagnées par plis.equipe. null si les points sont tapés en chiffres.
   cartes: null,
   tousPlis: null, // équipe 0 ou 1
@@ -146,17 +146,24 @@ export const nouvelleManche = () => ({
   carre8: false, // annule toutes les annonces
 });
 
-export const COULEURS_CARTES = ['pique', 'coeur', 'carreau', 'trefle'];
-
-/** Valeur d'une carte (« As », « 9 »…) de la couleur donnée, selon l'atout. */
-export function valeurCarte(couleur, nom, atout) {
-  const bareme = atout === 'ta' || atout === 'sa' ? atout : couleur === atout ? 'atout' : 'autres';
-  return CARTES[bareme][nom];
+/**
+ * Cartes à compter pour ce contrat, avec leur valeur et leur nombre dans le jeu.
+ * À la couleur, seuls le valet et le 9 d'atout ont une valeur à part.
+ */
+export function cartesACompter(couleur) {
+  const ligne = (nom, valeur, max = 4) => ({ id: nom, nom, valeur, max });
+  if (couleur === 'ta') return ['Valet', '9', 'As', '10', 'Roi', 'Dame'].map((n) => ligne(n, CARTES.ta[n]));
+  if (couleur === 'sa') return ['As', '10', 'Roi', 'Dame', 'Valet'].map((n) => ligne(n, CARTES.sa[n]));
+  const atout = (nom) => ({ id: `${nom}Atout`, nom, valeur: CARTES.atout[nom], max: 1, atout: true });
+  return [atout('Valet'), atout('9'), ...['As', '10', 'Roi', 'Dame'].map((n) => ligne(n, CARTES.autres[n])),
+    ligne('Valet', CARTES.autres.Valet, 3)];
 }
 
-/** Total des cartes touchées, sans le dernier pli. */
-export const totalCartes = (liste, atout) =>
-  liste.reduce((s, id) => s + valeurCarte(...id.split(','), atout), 0);
+export const nombreCartes = (compte) => Object.values(compte).reduce((s, n) => s + n, 0);
+
+/** Total des cartes comptées, sans le dernier pli. */
+export const totalCartes = (compte, couleur) =>
+  cartesACompter(couleur).reduce((s, c) => s + c.valeur * (compte[c.id] ?? 0), 0);
 
 /** Points aux plis de l'équipe demandée, sur 162. null si rien n'est saisi. */
 export function plisEquipe(manche, equipe) {
@@ -164,9 +171,9 @@ export function plisEquipe(manche, equipe) {
   const { equipe: saisie } = manche.plis;
   let { points } = manche.plis;
   if (manche.cartes) {
-    const { liste, dernier } = manche.cartes;
-    if (!liste.length || dernier === null) return null;
-    points = totalCartes(liste, manche.couleur) + (dernier === saisie ? DERNIER_PLI : 0);
+    const { compte, dernier } = manche.cartes;
+    if (!nombreCartes(compte) || dernier === null) return null;
+    points = totalCartes(compte, manche.couleur) + (dernier === saisie ? DERNIER_PLI : 0);
   }
   if (points === null) return null;
   return saisie === equipe ? points : R.totalPlis - points;
@@ -206,7 +213,7 @@ export function probleme(manche) {
   }
   if (m.tousPlis !== null) return null;
   if (m.cartes) {
-    if (!m.cartes.liste.length) return 'Touche les cartes gagnées';
+    if (!nombreCartes(m.cartes.compte)) return 'Touche les cartes gagnées';
     return m.cartes.dernier === null ? 'Qui a fait le dernier pli ?' : null;
   }
   if (m.plis.points === null) return 'Entre les points aux plis';
