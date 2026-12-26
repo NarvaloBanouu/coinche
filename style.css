@@ -138,7 +138,7 @@ input::placeholder { color: #8c8169; }
 .camp strong { display: block; font: 600 48px/54px var(--serif); color: var(--encre); font-variant-numeric: tabular-nums; }
 .camp [data-a=tousPlis] { height: 42px; font-size: 15px; }
 .pave { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-#corps > .pave { flex: 1 0 auto; max-height: 290px; grid-auto-rows: minmax(42px, 1fr); }
+#corps > .pave { flex: 1 0 auto; max-height: 290px; grid-auto-rows: minmax(40px, 1fr); }
 .pave button { height: auto; font-size: 24px; font-variant-numeric: tabular-nums; }
 .pave [data-a=effacer] { background: none; box-shadow: none; color: var(--doux); font-size: 20px; }
 .issue { display: grid; gap: 10px; }
@@ -196,9 +196,20 @@ input::placeholder { color: #8c8169; }
 .compteur output { text-align: center; border-radius: 8px; line-height: 28px; }
 .compteur.plein output { background: var(--eq, var(--texte)); color: #fff; }
 
+/* Rappel des annonces sur l'onglet Plis, et leur correction */
+.annoncees button { height: 40px; padding: 0 8px; border-radius: 11px; background: var(--carte); box-shadow: none; }
+.annoncees button.plein { background: var(--touche); box-shadow: inset 3px 0 var(--eq), var(--relief); }
+.annoncees b { font-size: 14px; line-height: 17px; font-weight: 600; }
+.annoncees button:not(.plein) b { font-weight: 450; color: var(--doux); }
+.annoncees small { font-size: 13px; line-height: 15px; }
+.annoncees .battu { text-decoration: line-through; opacity: .6; }
+.feuille > h2 { font: 600 21px/1.2 var(--serif); text-align: center; }
+.annoncer { --l: 46px; }
+.feuille .annoncer .deux { gap: 8px; }
+
 /* Comptage carte par carte */
 .mode { flex: none; }
-#corps:has(.mode) { gap: 10px; }
+#corps:has(.mode) { gap: 9px; }
 #corps:has(.mode) .camp { gap: 6px; }
 #corps:has(.mode) .camp > [data-a=campPlis] { padding: 8px 10px 6px; }
 #corps:has(.mode) .camp strong { font-size: 42px; line-height: 46px; }
@@ -231,17 +242,25 @@ input::placeholder { color: #8c8169; }
 .dernier { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; font-size: 14px; line-height: 17px; font-weight: 600; }
 .dernier small { display: block; font-size: 13px; font-weight: 450; color: var(--doux); }
 .dernier .equipes button { height: 40px; line-height: 17px; }
+@media (max-height: 750px) {
+  #corps:has(.mode) .camp > [data-a=campPlis] { padding: 6px 10px 4px; }
+  #corps:has(.mode) .camp strong { font-size: 34px; line-height: 36px; }
+  #corps:has(.mode) .camp [data-a=tousPlis] { height: 32px; }
+  .jeu { grid-auto-rows: minmax(80px, 1fr); }
+}
 @media (max-height: 700px) {
-  #corps:has(.mode) { gap: 7px; }
-  .mode button { height: 30px; }
+  #corps:has(.mode) { gap: 6px; }
+  .mode button { height: 28px; }
+  .annoncees button { height: 35px; }
+  .annoncees b { line-height: 16px; }
   #corps:has(.mode) .camp > [data-a=campPlis] { padding: 5px 10px 3px; line-height: 16px; }
-  #corps:has(.mode) .camp strong { font-size: 28px; line-height: 30px; }
-  #corps:has(.mode) .camp [data-a=tousPlis] { height: 30px; }
-  #corps > .pave { grid-auto-rows: minmax(36px, 1fr); gap: 6px; }
+  #corps:has(.mode) .camp strong { font-size: 26px; line-height: 27px; }
+  #corps:has(.mode) .camp [data-a=tousPlis] { height: 28px; }
+  #corps > .pave { grid-auto-rows: minmax(34px, 1fr); gap: 5px; }
   .comptage { line-height: 18px; }
   .comptage thead > tr > * { padding-top: 4px; }
   .comptage caption { padding-bottom: 4px; }
-  .jeu { grid-auto-rows: minmax(74px, 1fr); gap: 6px; }
+  .jeu { grid-auto-rows: minmax(72px, 1fr); gap: 5px; }
   .pile { grid-template-rows: minmax(0, 1fr) 26px; }
   .pile .moins { line-height: 24px; }
   .pile output { font-size: 20px; line-height: 20px; }

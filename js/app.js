@@ -203,7 +203,42 @@ function vueManche() {
     pied: (etape ? resultat(p, m, manque) : '') + (contratPret(m) && equipeAnnonces(m) === 'egalite'
       ? departage(p)
       : bouton(etape === 0 ? 'suivant' : 'validerManche', texte, { classe: 'principal', off: bloque })),
+    feuille: vue.annonces ? feuilleAnnonces(p, m) : '',
   };
+}
+
+/** Correction des annonces depuis l'onglet Plis, sans changer de page. */
+function feuilleAnnonces(p, m) {
+  return `<button type="button" class="voile" data-a="fermerAnnonces" data-v="" aria-label="Fermer"></button>
+    <section class="feuille" role="dialog" aria-modal="true" aria-label="Belote et annonces">
+      <h2>Belote et annonces</h2>
+      <div class="contrat annoncer">
+        <div class="deux">${panneau(p, m, 0)}${panneau(p, m, 1)}</div>
+        <div class="bilan" aria-live="polite">${bilanAnnonces(p, m)}</div>
+        <div class="un speciaux">${bouton('carre8', 'Carré de 8 : annule les annonces', { actif: m.carre8 })}</div>
+      </div>
+      ${equipeAnnonces(m) === 'egalite' ? departage(p) : bouton('fermerAnnonces', 'OK', { classe: 'principal' })}
+    </section>`;
+}
+
+/** Rappel de ce qui a été annoncé, sur l'onglet Plis. Ce qui ne marque pas est barré. */
+function rappelAnnonces(p, m) {
+  const marque = equipeAnnonces(m);
+  const cote = (e) => {
+    const n = m.couleur === 'sa' ? 0 : m.belotes[e];
+    const liste = m.annonces.listes[e];
+    const textes = [...new Set(liste)].map((id) => {
+      const combien = liste.filter((x) => x === id).length;
+      return combien > 1 ? `${combien} ${ANNONCES[id].nom.toLowerCase()}s` : ANNONCES[id].nom;
+    });
+    const annonces = textes.length ? `<span class="${marque === e || marque === 'egalite' ? '' : 'battu'}">${h(textes.join(', '))}</span>` : '';
+    const belote = n ? (n > 1 ? `${n} belotes` : 'Belote') : '';
+    const points = n * REGLES.belote + (marque === e ? liste.reduce((t, id) => t + valeurAnnonce(id, m.couleur), 0) : 0);
+    const detail = [belote, annonces].filter(Boolean).join(', ');
+    return bouton('annoncer', `<b class="nom">${detail || 'Aucune annonce'}</b><small>${marque === 'egalite' ? 'Égalité' : detail ? `${points} pts` : 'Ajouter'}</small>`,
+      { valeur: e, classe: `e${e}${detail ? ' plein' : ''}` });
+  };
+  return `<div class="deux annoncees">${cote(0)}${cote(1)}</div>`;
 }
 
 const departage = (p) => `<div class="choix equipes" role="group" aria-label="Qui a la plus haute annonce ?">
@@ -247,19 +282,19 @@ function etapePlis(p, m) {
       ? [[1, 'Réussi', 'Le preneur et son partenaire ont fait les 8 plis'], [0, 'Chuté', 'La défense a pris au moins un pli']]
       : [[1, 'Réussie', 'Un joueur a fait les 8 plis à lui tout seul'], [0, 'Chutée', 'Son partenaire ou la défense a pris un pli']];
     return groupe(capot ? 'Le capot est…' : 'La générale est…', `<div class="issue">${choix.map(([v, t, d]) =>
-      bouton('annonceReussie', `<b>${t}</b><small>${d}</small>`, { valeur: v, actif: m.annonceReussie === Boolean(v) })).join('')}</div>`);
+      bouton('annonceReussie', `<b>${t}</b><small>${d}</small>`, { valeur: v, actif: m.annonceReussie === Boolean(v) })).join('')}</div>`) + groupe('Belote et annonces', rappelAnnonces(p, m));
   }
   // Tant que le dernier pli n'est pas indiqué, on montre déjà le total des cartes comptées.
   const provisoire = (e) => (m.cartes && nombreCartes(m.cartes.compte) && m.plis.equipe === e ? totalCartes(m.cartes.compte, m.couleur) : '–');
   const points = (e) => plisEquipe(m, e) ?? provisoire(e);
   const camp = (e) => `<div class="camp e${e}">
-    ${bouton('campPlis', `${deuxNoms(p, e)}<strong>${points(e)}</strong>`,
+    ${bouton('campPlis', `<span class="nom">${h(nomEquipe(p, e))}</span><strong>${points(e)}</strong>`,
     { valeur: e, classe: m.plis.equipe === e ? 'actif' : '', label: `Points de ${nomEquipe(p, e)} : ${points(e)}` })}
     ${bouton('tousPlis', 'Tous les plis', { valeur: e, actif: m.tousPlis === e, label: `${nomEquipe(p, e)} : tous les plis` })}</div>`;
   const touches = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => bouton('chiffre', n, { valeur: n })).join('');
   const mode = `<div class="choix etapes mode">${[['chiffres', 'Chiffres'], ['cartes', 'Cartes']].map(([v, t]) =>
     bouton('comptage', t, { valeur: v, actif: (v === 'cartes') === Boolean(m.cartes) })).join('')}</div>`;
-  const camps = `<div class="deux">${camp(0)}${camp(1)}</div>`;
+  const camps = `<div class="deux">${camp(0)}${camp(1)}</div>${rappelAnnonces(p, m)}`;
   if (m.cartes) return `${mode}${camps}${tapisCartes(p, m)}`;
   return `${mode}${aideComptage(m.couleur)}${camps}
     <div class="pave">${touches}${bouton('effacer', 'C', { valeur: 'tout', label: 'Tout effacer' })}
@@ -648,6 +683,8 @@ const ACTIONS = {
     afficher();
   },
   detail: (v) => { vue.detail = Number(v); afficher(); },
+  annoncer: () => { vue.annonces = true; afficher(); },
+  fermerAnnonces: () => { delete vue.annonces; afficher(); },
   fermerDetail: () => { delete vue.detail; afficher(); },
   modifier: (v) => ouvrirManche(Number(v)),
   supprimerManche: (v) => {
@@ -732,6 +769,7 @@ document.addEventListener('input', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.matches('input')) e.target.blur();
   if (e.key === 'Escape' && vue.detail !== undefined) ACTIONS.fermerDetail();
+  if (e.key === 'Escape' && vue.annonces) ACTIONS.fermerAnnonces();
 });
 // Après le clavier, iOS peut laisser la page décalée : on la remet en place.
 document.addEventListener('focusout', () => setTimeout(() => {
