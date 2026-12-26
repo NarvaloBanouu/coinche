@@ -287,25 +287,28 @@ input::placeholder { color: #8c8169; }
 .gagnees .lien::after { content: ""; position: absolute; inset: -8px -8px -4px; }
 .jeu { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(88px, 1fr); gap: 7px; }
 .jeu.large { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.pile { display: grid; grid-template-rows: minmax(0, 1fr) 30px; background: #fffefb; border-radius: 12px; box-shadow: var(--relief); overflow: hidden; }
+.pile { position: relative; display: grid; background: #fffefb; border-radius: 12px; box-shadow: var(--relief); overflow: hidden; }
 .pile.atout { box-shadow: inset 0 0 0 2px var(--dore), var(--relief); }
 .pile.plein { box-shadow: inset 0 0 0 2px var(--eq), var(--relief); }
-.pile button { height: auto; padding: 0; background: none; box-shadow: none; border-radius: 0; }
-.pile .plus { position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; padding: 4px 4px 2px; }
+.pile button { height: auto; background: none; box-shadow: none; }
+.pile .plus { display: grid; grid-template-rows: 17px minmax(0, 1fr) 24px; padding: 5px 4px 3px; border-radius: 0; }
 .pile .plus:disabled { opacity: 1; }
 .pile b { font: 600 14px/17px var(--serif); white-space: nowrap; }
+.pile.autre b { font-size: 13px; letter-spacing: -.2px; }
 .pile b .signe { font-size: 14px; margin-left: 3px; }
 .pile .rouge { color: var(--coeur); }
 .figure { display: block; position: relative; min-height: 0; }
 .figure svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.figure.chiffre { display: grid; place-items: center; font: 600 40px/0 var(--serif); color: var(--encre); }
+.figure.chiffre { display: grid; place-items: center; font: 600 44px/0 var(--serif); color: var(--encre); }
 .pile.autre .figure { filter: grayscale(.85) opacity(.75); }
-.pile small { font-size: 12px; line-height: 14px; }
-.pile output { position: absolute; right: 6px; top: 24px; min-width: 26px; height: 26px; border-radius: 13px; background: var(--eq); color: #fff; font: 700 17px/26px -apple-system, system-ui, sans-serif; box-shadow: 0 0 0 2px #fffefb; visibility: hidden; }
-.pile.plein output { visibility: visible; }
-.pile .moins { font-size: 22px; line-height: 28px; font-weight: 400; background: rgb(95 68 25 / .08); }
-.pile .moins:disabled { opacity: 1; color: rgb(95 68 25 / .3); }
-.pile.plein .moins { background: var(--eq); color: #fff; }
+.pile small { font-size: 12px; line-height: 24px; letter-spacing: -.2px; }
+.jeu:not(.large) .plein small span { display: none; }
+/* En bas de la carte : enlever à gauche, le nombre à droite, seulement si on en a compté. */
+.pile output, .pile .moins { position: absolute; bottom: 4px; width: 24px; height: 24px; border-radius: 12px; padding: 0; text-align: center; visibility: hidden; }
+.pile output { right: 4px; background: var(--eq); color: #fff; font: 700 16px/24px -apple-system, system-ui, sans-serif; }
+.pile .moins { left: 4px; background: #e9dec8; font-size: 20px; line-height: 22px; font-weight: 500; }
+.pile .moins::after { content: ""; position: absolute; inset: -9px -5px -4px -4px; }
+.pile.plein output, .pile.plein .moins { visibility: visible; }
 .dernier { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; font-size: 14px; line-height: 17px; font-weight: 600; }
 .dernier small { display: block; font-size: 13px; font-weight: 450; color: var(--doux); }
 .dernier .equipes button { height: 40px; line-height: 17px; }
@@ -329,12 +332,9 @@ input::placeholder { color: #8c8169; }
   .comptage thead > tr > * { padding-top: 4px; }
   .comptage caption { padding-bottom: 4px; }
   .jeu { grid-auto-rows: minmax(72px, 1fr); gap: 5px; }
-  .pile { grid-template-rows: minmax(0, 1fr) 26px; }
-  .pile .moins { line-height: 24px; }
-  .pile .plus { padding: 3px 3px 2px; }
-  .pile small { display: none; }
-  .figure.chiffre { font-size: 28px; }
-  .pile output { top: 18px; }
+  .pile .plus { padding: 3px 4px 2px; }
+  .pile output, .pile .moins { bottom: 3px; }
+  .figure.chiffre { font-size: 30px; }
 }
 
 /* Résultat en direct : hauteur fixe */

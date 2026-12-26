@@ -392,7 +392,7 @@ function tapisCartes(p, m) {
     const autre = max === 3;
     const complet = `${nom}${atout ? " d'atout" : autre ? ' hors atout' : ''}`;
     return `<div class="pile${atout ? ' atout' : autre ? ' autre' : ''}${n ? ' plein' : ''}">
-      ${bouton('compte', `<b>${nom === '9' ? 'Neuf' : nom}${atout ? signe(m.couleur) : ''}</b>${FIGURES[nom]}<small>${autre ? 'autre, ' : ''}${valeur} pts</small><output>${n}</output>`,
+      ${bouton('compte', `<b>${nom === '9' ? 'Neuf' : autre ? 'Autre valet' : nom}${atout ? signe(m.couleur) : ''}</b>${FIGURES[nom]}<small>${valeur}<span> pts</span></small><output>${n}</output>`,
     { valeur: `${id},1`, off: n >= max, classe: 'plus', label: `${complet}, ${valeur} points : ${n} sur ${max}, ajouter` })}
       ${bouton('compte', '−', { valeur: `${id},-1`, off: !n, classe: 'moins', label: `${complet} en moins` })}</div>`;
   }).join('');
@@ -932,6 +932,7 @@ enregistrer();
 afficher();
 garderEcranAllume();
 reglerBas();
+addEventListener('load', reglerBas);
 addEventListener('resize', reglerBas);
 navigator.storage?.persist?.();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
