@@ -42,17 +42,8 @@ export const ordreValable = (o) => Array.isArray(o) && o.length === 4 && [0, 1, 
 
 export const donneurSuivant = (donneur, ordre) => ordre[(ordre.indexOf(donneur) + 1) % 4];
 
-/**
- * Classement au doigt : on touche le 1er, puis le 2e dans l'autre équipe. Les deux autres se déduisent.
- * attend2e : le 1er vient d'être choisi. Toucher un joueur de son équipe recommence par lui.
- */
-export function classer(ordre, attend2e, joueur) {
-  if (attend2e && equipeDe(joueur) !== equipeDe(ordre[0])) {
-    return { ordre: alterner([ordre[0], joueur, ...ordre.slice(1).filter((j) => j !== joueur)]), attend2e: false };
-  }
-  const i = ordre.indexOf(joueur);
-  return { ordre: [...ordre.slice(i), ...ordre.slice(0, i)], attend2e: true };
-}
+/** Échange les joueurs de gauche et de droite : la seule autre table possible, puisque les partenaires se font face. */
+export const inverser = ([bas, droite, haut, gauche]) => [bas, gauche, haut, droite];
 
 /** L'ordre suit les personnes : si les mêmes 4 noms changent d'équipe, on reste au plus près de leur ordre. Sinon null. */
 export function ordreDesNoms(noms, joueurs) {

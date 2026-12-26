@@ -1,7 +1,7 @@
 // Affichage et actions. Les règles et le calcul sont dans config.js et calcul.js.
 import { ANNONCES, CARTES, COULEURS, DERNIER_PLI, REGLES } from './config.js';
 import {
-  alterner, bilanPartie, calculerManche, cartesACompter, classer, donneurSuivant, equipeAnnonces, equipeDe, estContratTousPlis, etatPartie, joueursHabituels, melanger, nombreCartes, nouvelleManche,
+  alterner, bilanPartie, calculerManche, cartesACompter, donneurSuivant, equipeAnnonces, equipeDe, estContratTousPlis, etatPartie, inverser, joueursHabituels, melanger, nombreCartes, nouvelleManche,
   objectifPlis, ORDRE_HABITUEL, ordreDesNoms, plisEquipe, pointsAnnonces, pointsBelote, probleme, totalCartes, valeurAnnonce,
 } from './calcul.js';
 import {
@@ -194,9 +194,9 @@ function vueAccueil() {
       `<small class="score"><span class="nom">${h(nomEquipe(p, e))}</span><span>${totaux[e]}</span></small>`).join(''), { valeur: p.id, classe: 'premier' });
   }
   return {
+    tete: `<div class="eventail" aria-hidden="true"><i>♠\uFE0E</i><i class="rouge">♦\uFE0E</i><i class="rouge">♥\uFE0E</i></div>
+      <div class="marque"><h1>Coinche</h1><p>Le compteur de vos parties</p></div>`,
     corps: `<div class="accueil">
-      <div class="eventail" aria-hidden="true"><i>♠\uFE0E</i><i class="rouge">♦\uFE0E</i><i class="rouge">♥\uFE0E</i></div>
-      <div class="marque"><h1>Coinche</h1><p>Le compteur de vos parties</p></div>
       ${aideInstallation()}
       ${reprendre}
       ${ligne('nouvelle', 'plus', 'Nouvelle partie', '<small>Équipes, score et distribution</small>', { classe: p ? '' : 'premier' })}
@@ -222,18 +222,33 @@ function formulaire(p, plus = {}) {
   const joueurs = [...(p?.joueurs ?? ['', '', '', ''])];
   const ordre = [...(p?.ordre ?? ORDRE_HABITUEL)];
   return {
-    joueurs, ordre, attend2e: false, donneur: null, cible: p?.cible ?? REGLES.scoresCibles[0],
+    joueurs, ordre, donneur: null, cible: p?.cible ?? REGLES.scoresCibles[0],
     // Une fois l'ordre choisi à la main, il suit les noms, même si les équipes changent.
     noms: p?.ordreChoisi ? ordre.map((j) => joueurs[j]) : null,
     ...plus,
   };
 }
 
+/** La table vue de dessus : chacun à sa place, on touche celui qui distribue. */
+function tableChoix(f) {
+  const nom = (j) => h(f.joueurs[j].trim() || `Joueur ${j + 1}`);
+  const depuis = f.donneur === null ? 0 : f.ordre.indexOf(f.donneur);
+  const tour = [0, 1, 2, 3].map((i) => f.ordre[(depuis + i) % 4]);
+  const siege = (j, cote) => bouton('donneur', `<i aria-hidden="true">${tour.indexOf(j) + 1}</i><span class="nom">${nom(j)}</span>`,
+    { valeur: j, actif: f.donneur === j, classe: `siege ${cote} e${equipeDe(j)}`, label: f.donneur === null ? undefined : `${f.joueurs[j].trim() || `Joueur ${j + 1}`}, distribue en ${tour.indexOf(j) + 1}` });
+  const [bas, droite, haut, gauche] = f.ordre;
+  return `<div class="tapis${f.donneur === null ? ' sort' : ''}">
+      <svg class="sens" viewBox="0 0 300 170" aria-hidden="true"><path d="M88 30Q62 34 52 57M45 49l7 8 8-6M52 113Q62 136 87 140M79 133l8 7-8 7M212 140Q238 136 248 113M240 119l8-6 7 8M248 57Q238 34 213 30M221 23l-8 7 8 7"/></svg>
+      ${siege(haut, 'haut')}${siege(gauche, 'gauche')}
+      ${f.id ? '<b class="centre" aria-hidden="true">♦\uFE0E</b>' : bouton('donneur', 'Au hasard', { valeur: 'hasard', actif: f.donneur === null, classe: 'centre' })}
+      ${siege(droite, 'droite')}${siege(bas, 'bas')}</div>
+    ${bouton('inverser', `${icone('echange')}Échanger gauche et droite`, { classe: 'hasard' })}`;
+}
+
 function vueNouvelle() {
   formPartie ??= formulaire(etat.parties[0]);
   const f = formPartie;
   if (f.noms) f.ordre = ordreDesNoms(f.noms, f.joueurs) ?? f.ordre;
-  const nomJoueur = (j) => `<span class="nom">${h(f.joueurs[j].trim() || `Joueur ${j + 1}`)}</span>`;
   const champ = (j) => `<input type="text" data-i="joueur" data-v="${j}" value="${h(f.joueurs[j])}" maxlength="20"
     placeholder="Joueur ${j + 1}" aria-label="Joueur ${j + 1}" autocomplete="off" autocapitalize="words" enterkeyhint="done">`;
   const equipe = (e) => groupe(`Équipe ${e + 1}`, `<div class="deux">${champ(e * 2)}${champ(e * 2 + 1)}</div>`, `e${e}`);
@@ -251,21 +266,11 @@ function vueNouvelle() {
     corps: `${equipe(0)}${equipe(1)}${habitues}
       ${partie(f.id)?.manches.length ? '' : bouton('hasard', `${icone('hasard')}Équipes au hasard`,
     { classe: 'hasard', off: f.joueurs.filter((n) => n.trim()).length < 3 })}
-      ${groupe('Score à atteindre', `<div class="choix">${REGLES.scoresCibles.map((s) =>
+      ${groupe('Score à atteindre', `<div class="cibles"><div class="choix">${REGLES.scoresCibles.map((s) =>
     bouton('cible', s, { valeur: s, actif: f.cible === s })).join('')}</div>
-        <label class="libre">Autre score <input type="text" inputmode="numeric" data-i="cible" data-v="" maxlength="5"
-          value="${REGLES.scoresCibles.includes(f.cible) ? '' : h(f.cible ?? '')}" placeholder="1500"></label>`)}
-      ${groupe('Ordre de distribution', `
-        <div class="quatre rangs">${[0, 1, 2, 3].map((j) => {
-    const rang = f.ordre.indexOf(j);
-    return bouton('ranger', `<i>${rang + 1}</i>${nomJoueur(j)}`,
-      { valeur: j, classe: `e${equipeDe(j)}${f.attend2e && rang % 2 ? ' attente' : ''}`, label: `${f.joueurs[j].trim() || `Joueur ${j + 1}`}, numéro ${rang + 1}` });
-  }).join('')}</div>
-        <p class="aide" aria-live="polite">${f.attend2e ? 'Puis le 2e, dans l’autre équipe.' : 'Pour changer, touche le 1er, puis le 2e.'}</p>`)}
-      ${groupe(f.id ? 'Qui distribue la prochaine manche ?' : 'Qui distribue en premier ?', `
-        <div class="quatre">${[0, 1, 2, 3].map((j) => bouton('donneur', nomJoueur(j),
-    { valeur: j, actif: f.donneur === j, classe: `e${equipeDe(j)}` })).join('')}</div>
-        ${f.id ? '' : `<div class="un">${bouton('donneur', 'Au hasard', { valeur: 'hasard', actif: f.donneur === null })}</div>`}`)}`,
+        <input type="text" inputmode="numeric" data-i="cible" data-v="" maxlength="5" aria-label="Autre score"
+          value="${REGLES.scoresCibles.includes(f.cible) ? '' : h(f.cible ?? '')}" placeholder="Autre"></div>`)}
+      ${groupe(f.id ? 'Qui distribue la prochaine manche ?' : 'Qui distribue en premier ?', tableChoix(f), 'attable')}`,
     pied: bouton('commencer', f.id ? 'Enregistrer' : 'Commencer', { classe: 'principal', off: !f.cible }),
   };
 }
@@ -288,13 +293,20 @@ function vueManche() {
   const contrat = etape !== PLIS ? ETAPES[0]
     : `<span class="rappel"><span class="nom">${h(p.joueurs[m.preneur])}</span><span>${nomContrat(m.contrat)} ${signe(m.couleur)}${m.mult > 1 ? ` ×${m.mult}` : ''}</span></span>`;
 
+  // À droite des onglets : le « i » sur Contrat, la façon de compter sur Plis.
+  const outil = etape === CONTRAT
+    ? bouton('infos', '<i aria-hidden="true">i</i>Valeurs', { classe: 'outil', label: 'Valeur des annonces' })
+    : estContratTousPlis(m.contrat) ? ''
+      : bouton('comptage', m.cartes ? `${icone('chiffres')}Chiffres` : `${icone('cartes')}Cartes`,
+        { valeur: m.cartes ? 'chiffres' : 'cartes', classe: 'outil', label: m.cartes ? 'Taper les points' : 'Compter carte par carte' });
+
   return {
     cle: etape,
     tete: `<div class="ligne"><h1>Manche ${(b.index ?? p.manches.length) + 1}</h1>
         <p class="donneur">${donneur === null ? '' : `${pastille(p, donneur)} ${b.index === null ? 'distribue' : 'a distribué'}`}</p>
         ${bouton('annulerManche', '✕', { classe: 'croix', label: 'Annuler' })}</div>
-      <div class="choix etapes">${[CONTRAT, PLIS].map((i) =>
-    bouton('etape', i ? ETAPES[i] : contrat, { valeur: i, actif: etape === i, off: i > 0 && !contratPret(m) })).join('')}</div>`,
+      <div class="barre"><div class="choix etapes">${[CONTRAT, PLIS].map((i) =>
+    bouton('etape', i ? ETAPES[i] : contrat, { valeur: i, actif: etape === i, off: i > 0 && !contratPret(m) })).join('')}</div>${outil}</div>`,
     corps: etape === CONTRAT ? etapeContrat(p, m, nouvelle) : etapePlis(p, m),
     // Deux suites se valent : la question prend la place du bouton, sans rien décaler.
     pied: (etape === PLIS ? resultat(p, m, manque) : '') + (contratPret(m) && equipeAnnonces(m) === 'egalite'
@@ -350,8 +362,8 @@ function rappelAnnonces(p, m) {
     const belote = n ? (n > 1 ? `${n} belotes` : 'Belote') : '';
     const points = pointsBelote(m, e) + pointsAnnonces(m, e);
     const detail = [belote, annonces].filter(Boolean).join(', ');
-    return bouton('annoncer', `<b class="nom">${detail || 'Aucune annonce'}</b><small>${marque === 'egalite' ? 'Égalité' : detail ? `${points} pts` : 'Ajouter'}</small>`,
-      { valeur: e, classe: `e${e}${detail ? ' plein' : ''}` });
+    return bouton('annoncer', `<b class="nom">${detail || 'Aucune annonce'}</b><small>${marque === 'egalite' ? 'Égalité' : detail ? `${points} pts` : '+'}</small>`,
+      { valeur: e, classe: `e${e}${detail ? ' plein' : ''}`, label: detail ? undefined : `${nomEquipe(p, e)} : aucune annonce, ajouter` });
   };
   return `<div class="deux annoncees">${cote(0)}${cote(1)}</div>`;
 }
@@ -370,8 +382,7 @@ function etapeContrat(p, m, nouvelle) {
   const valeur = (c) => bouton('contrat', nomContrat(c), { valeur: c, actif: m.contrat === c, classe: typeof c === 'number' ? '' : c });
 
   return `<div class="contrat">
-    <h2>Qui prend ?</h2>${bouton('infos', '<i aria-hidden="true">i</i>Valeur des annonces', { classe: 'lien infos' })}
-    <div class="quatre">${[0, 1, 2, 3].map((j) =>
+    <div class="quatre" role="group" aria-label="Qui prend ?">${[0, 1, 2, 3].map((j) =>
     bouton('preneur', `<span class="nom">${h(p.joueurs[j])}</span>`, { valeur: j, actif: m.preneur === j, classe: `e${equipeDe(j)}` })).join('')}</div>
     <div class="six" role="group" aria-label="Couleur">${Object.entries(COULEURS).map(([id, c]) =>
     bouton('couleur', signe(id), { valeur: id, actif: m.couleur === id, label: c.nom })).join('')}</div>
@@ -397,7 +408,7 @@ function etapePlis(p, m) {
       ? [[1, 'Réussi', 'Le preneur et son partenaire ont fait les 8 plis'], [0, 'Chuté', 'La défense a pris au moins un pli']]
       : [[1, 'Réussie', 'Un joueur a fait les 8 plis à lui tout seul'], [0, 'Chutée', 'Son partenaire ou la défense a pris un pli']];
     return groupe(capot ? 'Le capot est…' : 'La générale est…', `<div class="issue">${choix.map(([v, t, d]) =>
-      bouton('annonceReussie', `<b>${t}</b><small>${d}</small>`, { valeur: v, actif: m.annonceReussie === Boolean(v) })).join('')}</div>`) + groupe('Belote et annonces', rappelAnnonces(p, m));
+      bouton('annonceReussie', `<b class="${v ? 'ok' : 'ko'}">${t}</b><small>${d}</small>`, { valeur: v, classe: v ? '' : 'echec', actif: m.annonceReussie === Boolean(v) })).join('')}</div>`) + groupe('Belote et annonces', rappelAnnonces(p, m));
   }
   // Tant que le dernier pli n'est pas indiqué, on montre déjà le total des cartes comptées.
   const provisoire = (e) => (m.cartes && nombreCartes(m.cartes.compte) && m.plis.equipe === e ? totalCartes(m.cartes.compte, m.couleur) : '–');
@@ -407,11 +418,9 @@ function etapePlis(p, m) {
     { valeur: e, classe: m.plis.equipe === e ? 'actif' : '', label: `Points de ${nomEquipe(p, e)} : ${points(e)}` })}
     ${bouton('tousPlis', 'Tous les plis', { valeur: e, actif: m.tousPlis === e, label: `${nomEquipe(p, e)} : tous les plis` })}</div>`;
   const touches = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => bouton('chiffre', n, { valeur: n })).join('');
-  const mode = `<div class="choix etapes mode">${[['chiffres', 'Chiffres'], ['cartes', 'Cartes']].map(([v, t]) =>
-    bouton('comptage', t, { valeur: v, actif: (v === 'cartes') === Boolean(m.cartes) })).join('')}</div>`;
   const camps = `<div class="deux">${camp(0)}${camp(1)}</div>${rappelAnnonces(p, m)}`;
-  if (m.cartes) return `${mode}${camps}${tapisCartes(p, m)}`;
-  return `${mode}${aideComptage(m.couleur)}${camps}
+  if (m.cartes) return `${camps}${tapisCartes(p, m)}`;
+  return `${aideComptage(m.couleur)}${camps}
     <div class="pave">${touches}${bouton('effacer', 'C', { valeur: 'tout', label: 'Tout effacer' })}
       ${bouton('chiffre', 0, { valeur: 0 })}${bouton('effacer', '⌫', { valeur: 'un', label: 'Effacer un chiffre' })}</div>`;
 }
@@ -447,18 +456,17 @@ function aideComptage(couleur) {
     <caption>8 et 7 : 0 point. Dernier pli : +${DERNIER_PLI}.</caption></table>`;
 }
 
-const compteur = (action, cle, n, nom, { moins, plus }) => `<div class="compteur${n ? ' plein' : ''}">
-  ${bouton(action, '−', { valeur: `${cle},-1`, off: !moins, label: `${nom} en moins` })}<output>${n}</output>
-  ${bouton(action, '+', { valeur: `${cle},1`, off: !plus, label: `${nom} en plus` })}</div>`;
-
 /** Belote, suites et carrés d'une équipe. */
 function panneau(p, m, e) {
   const equipe = nomEquipe(p, e);
   const marque = equipeAnnonces(m);
   const liste = m.annonces.listes[e];
   const nombre = (id) => liste.filter((x) => x === id).length;
-  const ligne = (nom, points, n, action, cle, boutons, classe = '') => `<div class="suite ${classe}"><span>${nom}<small>${points}</small></span>
-    ${compteur(action, cle, n, `${nom}, ${equipe}`, boutons)}</div>`;
+  // Comme pour les cartes : toute la case ajoute, le nombre remplace le +, et − enlève.
+  const ligne = (nom, points, n, action, cle, { moins, plus }) => `<div class="suite${n ? ' plein' : ''}">
+    ${bouton(action, '−', { valeur: `${cle},-1`, off: !moins, classe: 'moins', label: `${nom}, ${equipe} : enlever` })}
+    ${bouton(action, `<span>${nom}<small>${points}</small></span><output>${n || '+'}</output>`,
+    { valeur: `${cle},1`, off: !plus, classe: 'ajout', label: `${nom}, ${equipe} : ${n}, ajouter` })}</div>`;
 
   const max = m.couleur === 'sa' ? 0 : m.couleur === 'ta' ? 4 - m.belotes[1 - e] : 1;
   const belote = ligne('Belote', max ? REGLES.belote : 'non', m.belotes[e], 'belote', e, { moins: m.belotes[e], plus: m.belotes[e] < max });
@@ -575,6 +583,9 @@ function vueRegles() {
 const VUES = { accueil: vueAccueil, partie: vuePartie, nouvelle: vueNouvelle, manche: vueManche, historique: vueHistorique, regles: vueRegles };
 const ICONES = {
   hasard: '<path d="M3 7h3.5c2 0 3.3 1 4.3 2.7l2.4 4.6c1 1.7 2.3 2.7 4.3 2.7H21M3 17h3.5c2 0 3.3-1 4.3-2.7M13.2 9.7C14.2 8 15.5 7 17.5 7H21M18.5 4.5 21 7l-2.5 2.5M18.5 14.5 21 17l-2.5 2.5"/>',
+  echange: '<path d="M4 8.5h15M15.5 5 19 8.5 15.5 12M20 15.5H5M8.5 12 5 15.5 8.5 19"/>',
+  cartes: '<rect x="4" y="6" width="9" height="13" rx="2"/><path d="M12 4.8l6 1.6a1.6 1.6 0 0 1 1.1 2L16.8 17.5"/>',
+  chiffres: '<rect x="5" y="4" width="14" height="16" rx="2.5"/><path d="M9 9h.01M12 9h.01M15 9h.01M9 13h.01M12 13h.01M15 13h.01M12 16.5h.01" stroke-width="2.4"/>',
   retour: '<path d="M14.5 5 8 12l6.5 7"/>',
   suite: '<path d="M9.5 6l5.5 6-5.5 6"/>',
   plus: '<path d="M12 5.5v13M5.5 12h13"/>',
@@ -788,9 +799,9 @@ const ACTIONS = {
     afficher();
   },
   donneur: (v) => { formPartie.donneur = v === 'hasard' ? null : Number(v); afficher(); },
-  ranger: (v) => {
+  inverser: () => {
     const f = formPartie;
-    Object.assign(f, classer(f.ordre, f.attend2e, Number(v)));
+    f.ordre = inverser(f.ordre);
     f.noms = f.ordre.map((j) => f.joueurs[j]);
     afficher();
   },

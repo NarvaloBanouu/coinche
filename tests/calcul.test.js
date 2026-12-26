@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  alterner, arrondi, bilanPartie, calculer, calculerManche, cartesACompter, classer, convertir258, donneurSuivant, equipeAnnonces, equipeDe, etatPartie, melanger, nouvelleManche, joueursHabituels, objectifPlis, ordreDesNoms, ordreValable, plisEquipe, probleme,
+  alterner, arrondi, bilanPartie, calculer, calculerManche, cartesACompter, convertir258, donneurSuivant, equipeAnnonces, equipeDe, etatPartie, inverser, melanger, nouvelleManche, joueursHabituels, objectifPlis, ordreDesNoms, ordreValable, plisEquipe, probleme,
 } from '../js/calcul.js';
 import { CARTES, DERNIER_PLI } from '../js/config.js';
 import { charger, lireExport } from '../js/stockage.js';
@@ -192,16 +192,14 @@ test('distribution : chacun son tour, dans l’ordre choisi', () => {
   }
 });
 
-test('classer au doigt : le 1er, puis le 2e dans l’autre équipe, et les équipes alternent toujours', () => {
+test('table : les partenaires se font face, et on ne peut qu’échanger gauche et droite', () => {
   const alterne = (o) => ordreValable(o) && o.every((j, i) => equipeDe(j) !== equipeDe(o[(i + 1) % 4]));
-  for (const depart of [[0, 2, 1, 3], [3, 1, 2, 0]]) for (const a of [0, 1, 2, 3]) for (const b of [0, 1, 2, 3]) {
-    const un = classer(depart, false, a);
-    assert.ok(alterne(un.ordre) && un.ordre[0] === a && un.attend2e);
-    const deux = classer(un.ordre, true, b);
-    assert.ok(alterne(deux.ordre));
-    if (equipeDe(a) === equipeDe(b)) assert.ok(deux.ordre[0] === b && deux.attend2e);
-    else assert.ok(deux.ordre[0] === a && deux.ordre[1] === b && !deux.attend2e);
+  for (const o of [[0, 2, 1, 3], [3, 1, 2, 0]]) {
+    assert.ok(alterne(inverser(o)));
+    assert.deepEqual(inverser(inverser(o)), o);
+    for (const j of o) assert.equal(donneurSuivant(donneurSuivant(j, o), inverser(o)), j);
   }
+  assert.deepEqual(inverser([0, 2, 1, 3]), [0, 3, 1, 2]);
   assert.deepEqual(alterner([0, 1, 2, 3]), [0, 2, 1, 3]);
   assert.deepEqual(alterner([0, 3, 1, 2]), [0, 3, 1, 2]);
 });
