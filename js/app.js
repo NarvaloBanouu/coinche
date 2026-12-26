@@ -7,6 +7,7 @@ import {
 import {
   compterScores, distribuerManche, echangerNoms, feterVictoire, glisserPage, tamponner, tirerDonneur,
 } from './animations.js';
+import { FIGURES } from './figures.js';
 import { charger, exporter, fusionner, lireExport, sauver } from './stockage.js';
 
 const $ = (id) => document.getElementById(id);
@@ -390,8 +391,8 @@ function tapisCartes(p, m) {
     const n = compte[id] ?? 0;
     const autre = max === 3;
     const complet = `${nom}${atout ? " d'atout" : autre ? ' hors atout' : ''}`;
-    return `<div class="pile${atout ? ' atout' : ''}${n ? ' plein' : ''}">
-      ${bouton('compte', `<b>${autre ? 'Autre valet' : nom}${atout ? signe(m.couleur) : ''}</b><small>${valeur} pts</small><output>${n}</output>`,
+    return `<div class="pile${atout ? ' atout' : autre ? ' autre' : ''}${n ? ' plein' : ''}">
+      ${bouton('compte', `<b>${nom === '9' ? 'Neuf' : nom}${atout ? signe(m.couleur) : ''}</b>${FIGURES[nom]}<small>${autre ? 'autre, ' : ''}${valeur} pts</small><output>${n}</output>`,
     { valeur: `${id},1`, off: n >= max, classe: 'plus', label: `${complet}, ${valeur} points : ${n} sur ${max}, ajouter` })}
       ${bouton('compte', '−', { valeur: `${id},-1`, off: !n, classe: 'moins', label: `${complet} en moins` })}</div>`;
   }).join('');
@@ -896,15 +897,17 @@ fichier.addEventListener('change', async () => {
 });
 
 /**
- * Installée sur iPhone, l'appli peut recevoir une hauteur plus petite que l'écran :
- * une bande vide apparaît en bas. On mesure ce qui manque, et le CSS le rattrape.
+ * Installée sur iPhone, l'appli s'arrête souvent un peu au-dessus du bas de l'écran, et rien
+ * ne s'affiche plus bas : il ne faut donc jamais y dessiner. Cette bande éloigne déjà les
+ * boutons de la barre de l'iPhone, donc la marge du bas devient inutile.
  */
-function remplirEcran() {
+function reglerBas() {
   const racine = document.documentElement.style;
-  racine.setProperty('--manque', '0px');
+  racine.removeProperty('--bas');
   if (!navigator.standalone || innerWidth > innerHeight) return;
-  const manque = screen.height - $('app').offsetHeight;
-  if (manque > 0 && manque < 100) racine.setProperty('--manque', `${manque}px`);
+  const bande = screen.height - $('app').offsetHeight;
+  const derriereHeure = parseFloat(getComputedStyle($('app')).paddingTop) > 0;
+  if (derriereHeure && bande >= 20 && bande < 100) racine.setProperty('--bas', '0px');
 }
 
 /**
@@ -928,7 +931,7 @@ document.addEventListener('click', garderEcranAllume);
 enregistrer();
 afficher();
 garderEcranAllume();
-remplirEcran();
-addEventListener('resize', remplirEcran);
+reglerBas();
+addEventListener('resize', reglerBas);
 navigator.storage?.persist?.();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
