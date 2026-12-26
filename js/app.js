@@ -1,7 +1,7 @@
 // Affichage et actions. Les règles et le calcul sont dans config.js et calcul.js.
 import { ANNONCES, CARTES, COULEURS, DERNIER_PLI, REGLES } from './config.js';
 import {
-  calculerManche, donneurSuivant, equipeAnnonces, equipeDe, estContratTousPlis, etatPartie, melanger, nouvelleManche, ordreTable, plisEquipe, probleme, valeurAnnonce,
+  calculerManche, COULEURS_CARTES, donneurSuivant, equipeAnnonces, equipeDe, estContratTousPlis, etatPartie, melanger, nouvelleManche, ordreTable, plisEquipe, probleme, totalCartes, valeurAnnonce, valeurCarte,
 } from './calcul.js';
 import {
   compterScores, distribuerManche, echangerNoms, feterVictoire, glisserPage, tamponner, tirerDonneur,
@@ -249,16 +249,43 @@ function etapePlis(p, m) {
     return groupe(capot ? 'Le capot est…' : 'La générale est…', `<div class="issue">${choix.map(([v, t, d]) =>
       bouton('annonceReussie', `<b>${t}</b><small>${d}</small>`, { valeur: v, actif: m.annonceReussie === Boolean(v) })).join('')}</div>`);
   }
-  const points = (e) => plisEquipe(m, e) ?? '–';
+  // Tant que le dernier pli n'est pas indiqué, on montre déjà le total des cartes touchées.
+  const provisoire = (e) => (m.cartes?.liste.length && m.plis.equipe === e ? totalCartes(m.cartes.liste, m.couleur) : '–');
+  const points = (e) => plisEquipe(m, e) ?? provisoire(e);
   const camp = (e) => `<div class="camp e${e}">
     ${bouton('campPlis', `${deuxNoms(p, e)}<strong>${points(e)}</strong>`,
     { valeur: e, classe: m.plis.equipe === e ? 'actif' : '', label: `Points de ${nomEquipe(p, e)} : ${points(e)}` })}
     ${bouton('tousPlis', 'Tous les plis', { valeur: e, actif: m.tousPlis === e, label: `${nomEquipe(p, e)} : tous les plis` })}</div>`;
   const touches = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => bouton('chiffre', n, { valeur: n })).join('');
-  return `${aideComptage(m.couleur)}
-    <div class="deux">${camp(0)}${camp(1)}</div>
+  const mode = `<div class="choix etapes mode">${[['chiffres', 'Chiffres'], ['cartes', 'Cartes']].map(([v, t]) =>
+    bouton('comptage', t, { valeur: v, actif: (v === 'cartes') === Boolean(m.cartes) })).join('')}</div>`;
+  const camps = `<div class="deux">${camp(0)}${camp(1)}</div>`;
+  if (m.cartes) return `${mode}${camps}${tapisCartes(p, m)}`;
+  return `${mode}${aideComptage(m.couleur)}${camps}
     <div class="pave">${touches}${bouton('effacer', 'C', { valeur: 'tout', label: 'Tout effacer' })}
       ${bouton('chiffre', 0, { valeur: 0 })}${bouton('effacer', '⌫', { valeur: 'un', label: 'Effacer un chiffre' })}</div>`;
+}
+
+/** Les cartes qui valent des points : une ligne par couleur, l'atout en premier. */
+function tapisCartes(p, m) {
+  const { equipe } = m.plis;
+  const { liste, dernier } = m.cartes;
+  const noms = m.couleur === 'sa' ? ['As', '10', 'Roi', 'Dame', 'Valet'] : ['Valet', '9', 'As', '10', 'Roi', 'Dame'];
+  const court = { Valet: 'V', Roi: 'R', Dame: 'D' };
+  const lignes = [...COULEURS_CARTES].sort((a, b) => (b === m.couleur) - (a === m.couleur));
+  const jeu = lignes.map((c) => noms.map((nom) => {
+    const valeur = valeurCarte(c, nom, m.couleur);
+    if (!valeur) return '<i></i>';
+    return bouton('cartePli', `<b>${court[nom] ?? nom}${signe(c)}</b><small>${valeur}</small>`, {
+      valeur: `${c},${nom}`, actif: liste.includes(`${c},${nom}`), classe: c === m.couleur ? 'atout' : '',
+      label: `${nom} de ${COULEURS[c].nom.toLowerCase()}, ${valeur} points`,
+    });
+  }).join('')).join('');
+  return `<div class="gagnees e${equipe}">
+      <p><span class="nom">Cartes de <b>${h(nomEquipe(p, equipe))}</b></span>${bouton('effacerCartes', 'Effacer', { classe: 'lien', off: !liste.length })}</p>
+      <div class="jeu${m.couleur === 'sa' ? ' cinq' : ''}">${jeu}</div></div>
+    <div class="dernier"><span>Dernier pli<small>+${DERNIER_PLI}</small></span><div class="choix equipes" role="group" aria-label="Qui a fait le dernier pli ?">
+      ${[0, 1].map((e) => bouton('dernierPli', deuxNoms(p, e), { valeur: e, actif: dernier === e, classe: `e${e}` })).join('')}</div></div>`;
 }
 
 /** Valeur des cartes pour le contrat en cours, de la plus forte à la plus faible. */
@@ -448,9 +475,11 @@ function aller(nom) {
 
 // ---------- Actions ----------
 
+const aucuneCarte = () => ({ liste: [], dernier: null });
+
 function ouvrirManche(index) {
   const p = partieVue();
-  const manche = index === null ? { ...nouvelleManche(), donneur: p.donneur } : structuredClone(p.manches[index]);
+  const manche = index === null ? { ...nouvelleManche(), donneur: p.donneur, cartes: etat.parCartes ? aucuneCarte() : null } : structuredClone(p.manches[index]);
   etat.brouillon = { partie: p.id, index, etape: 0, manche, depart: JSON.stringify(manche) };
   enregistrer();
   aller('manche');
@@ -475,7 +504,9 @@ function changerCouleur(m, c) {
 
 function choisirCamp(m, e) {
   const { equipe, points } = m.plis;
-  if (equipe !== e) m.plis = { equipe: e, points: points === null ? null : REGLES.totalPlis - points };
+  // En mode cartes, on corrige seulement l'équipe : les cartes touchées restent.
+  if (m.cartes) m.plis.equipe = e;
+  else if (equipe !== e) m.plis = { equipe: e, points: points === null ? null : REGLES.totalPlis - points };
 }
 
 // Actions de la saisie : modifient la manche, puis tout est sauvegardé et réaffiché.
@@ -484,7 +515,7 @@ const SAISIE = {
   suivant: () => { etat.brouillon.etape = 1; remplacer = true; },
   preneur: (m, v) => {
     m.preneur = Number(v);
-    if (m.plis.points === null) m.plis.equipe = equipeDe(m.preneur);
+    if (m.cartes ? !m.cartes.liste.length : m.plis.points === null) m.plis.equipe = equipeDe(m.preneur);
   },
   couleur: changerCouleur,
   contrat: (m, v) => { m.contrat = Number(v) || v; m.annonceReussie = null; },
@@ -505,6 +536,28 @@ const SAISIE = {
     m.tousPlis = null;
     remplacer = false;
   },
+  // On garde les cartes déjà touchées si on change d'avis.
+  comptage: (m, v) => {
+    const b = etat.brouillon;
+    if ((v === 'cartes') === Boolean(m.cartes)) return;
+    if (m.cartes) {
+      m.plis.points = m.tousPlis === null ? plisEquipe(m, m.plis.equipe) : null;
+      b.cartes = m.cartes;
+      m.cartes = null;
+    } else {
+      m.cartes = b.cartes ?? aucuneCarte();
+      m.tousPlis = null;
+    }
+    etat.parCartes = v === 'cartes';
+    remplacer = true;
+  },
+  cartePli: (m, v) => {
+    const { liste } = m.cartes;
+    m.cartes.liste = liste.includes(v) ? liste.filter((id) => id !== v) : [...liste, v];
+    m.tousPlis = null;
+  },
+  effacerCartes: (m) => { m.cartes = aucuneCarte(); m.tousPlis = null; },
+  dernierPli: (m, v) => { m.cartes.dernier = m.cartes.dernier === Number(v) ? null : Number(v); m.tousPlis = null; },
   tousPlis: (m, v) => { m.tousPlis = m.tousPlis === Number(v) ? null : Number(v); remplacer = true; },
   belote: (m, v) => {
     const [e, n] = v.split(',').map(Number);
@@ -614,6 +667,7 @@ const ACTIONS = {
     if (probleme(manche)) return;
     const p = partie(id);
     const avant = etatPartie(p);
+    if (manche.cartes) manche.plis.points = manche.tousPlis === null ? plisEquipe(manche, manche.plis.equipe) : null;
     if (index === null) {
       p.manches.push(manche);
       p.donneur = donneurSuivant(manche.donneur ?? p.donneur, p.sens);

@@ -1,5 +1,5 @@
 // Calcul des scores. Aucun lien avec l'affichage.
-import { REGLES, ANNONCES } from './config.js';
+import { ANNONCES, CARTES, DERNIER_PLI, REGLES } from './config.js';
 
 const R = REGLES;
 
@@ -135,6 +135,9 @@ export const nouvelleManche = () => ({
   contrat: null,
   mult: 1,
   plis: { equipe: 0, points: null }, // points saisis pour une équipe, sur 162
+  // Comptage en touchant les cartes : { liste: ['pique,As', …], dernier: équipe du dernier pli }.
+  // Ce sont les cartes gagnées par plis.equipe. null si les points sont tapés en chiffres.
+  cartes: null,
   tousPlis: null, // équipe 0 ou 1
   annonceReussie: null, // capot ou générale annoncés : réussi ?
   belotes: [0, 0],
@@ -143,10 +146,28 @@ export const nouvelleManche = () => ({
   carre8: false, // annule toutes les annonces
 });
 
+export const COULEURS_CARTES = ['pique', 'coeur', 'carreau', 'trefle'];
+
+/** Valeur d'une carte (« As », « 9 »…) de la couleur donnée, selon l'atout. */
+export function valeurCarte(couleur, nom, atout) {
+  const bareme = atout === 'ta' || atout === 'sa' ? atout : couleur === atout ? 'atout' : 'autres';
+  return CARTES[bareme][nom];
+}
+
+/** Total des cartes touchées, sans le dernier pli. */
+export const totalCartes = (liste, atout) =>
+  liste.reduce((s, id) => s + valeurCarte(...id.split(','), atout), 0);
+
 /** Points aux plis de l'équipe demandée, sur 162. null si rien n'est saisi. */
 export function plisEquipe(manche, equipe) {
   if (manche.tousPlis !== null) return manche.tousPlis === equipe ? R.totalPlis : 0;
-  const { points, equipe: saisie } = manche.plis;
+  const { equipe: saisie } = manche.plis;
+  let { points } = manche.plis;
+  if (manche.cartes) {
+    const { liste, dernier } = manche.cartes;
+    if (!liste.length || dernier === null) return null;
+    points = totalCartes(liste, manche.couleur) + (dernier === saisie ? DERNIER_PLI : 0);
+  }
   if (points === null) return null;
   return saisie === equipe ? points : R.totalPlis - points;
 }
@@ -184,6 +205,10 @@ export function probleme(manche) {
       : null;
   }
   if (m.tousPlis !== null) return null;
+  if (m.cartes) {
+    if (!m.cartes.liste.length) return 'Touche les cartes gagnées';
+    return m.cartes.dernier === null ? 'Qui a fait le dernier pli ?' : null;
+  }
   if (m.plis.points === null) return 'Entre les points aux plis';
   if (m.plis.points > R.totalPlis) return `Maximum ${R.totalPlis} points aux plis`;
   return null;

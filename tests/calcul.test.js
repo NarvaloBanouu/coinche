@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  arrondi, calculer, calculerManche, convertir258, donneurSuivant, equipeAnnonces, equipeDe, etatPartie, melanger, nouvelleManche, probleme,
+  arrondi, calculer, calculerManche, convertir258, COULEURS_CARTES, donneurSuivant, equipeAnnonces, equipeDe, etatPartie, melanger, nouvelleManche, plisEquipe, probleme,
 } from '../js/calcul.js';
 import { CARTES, DERNIER_PLI } from '../js/config.js';
 import { charger, lireExport } from '../js/stockage.js';
@@ -200,4 +200,41 @@ test('parties sans donneur : un donneur valable est choisi, le reste est intact'
   assert.ok([0, 1, 2, 3].includes(lue.donneur));
   assert.equal(lue.manches[0].donneur, null);
   assert.deepEqual(calculerManche(lue.manches[0]).points, [190, 70]);
+});
+
+// Comptage en touchant les cartes
+const NOMS = ['Valet', '9', 'As', '10', 'Roi', 'Dame'];
+const JEU = COULEURS_CARTES.flatMap((c) => NOMS.map((n) => `${c},${n}`));
+
+test('cartes : tout le jeu et le dernier pli font 162 pour chaque contrat', () => {
+  for (const couleur of ['pique', 'coeur', 'carreau', 'trefle', 'ta', 'sa']) {
+    const m = { ...nouvelleManche(), couleur, cartes: { liste: JEU, dernier: 0 } };
+    assert.equal(plisEquipe(m, 0), 162, couleur);
+    assert.equal(plisEquipe(m, 1), 0, couleur);
+  }
+});
+
+test("cartes : l'atout change la valeur, le dernier pli va à la bonne équipe", () => {
+  const cartes = { liste: ['coeur,Valet', 'coeur,9', 'pique,Valet', 'pique,9', 'trefle,As'], dernier: 1 };
+  const m = { ...nouvelleManche(), preneur: 0, contrat: 80, couleur: 'coeur', cartes };
+  assert.equal(plisEquipe(m, 0), 20 + 14 + 2 + 0 + 11);
+  assert.equal(plisEquipe(m, 1), 162 - 47);
+  assert.equal(plisEquipe({ ...m, couleur: 'ta' }, 0), 14 + 9 + 14 + 9 + 6);
+  assert.equal(plisEquipe({ ...m, couleur: 'sa' }, 0), 2 + 0 + 2 + 0 + 19);
+  assert.equal(plisEquipe({ ...m, cartes: { ...cartes, dernier: 0 } }, 0), 57);
+  assert.equal(plisEquipe({ ...m, plis: { equipe: 1, points: null } }, 1), 57);
+});
+
+test('cartes : saisie incomplète signalée, puis relue sans perte', () => {
+  const m = { ...manche(), tousPlis: null, cartes: { liste: [], dernier: 0 } };
+  assert.equal(probleme(m), 'Touche les cartes gagnées');
+  m.cartes = { liste: ['pique,As'], dernier: null };
+  assert.equal(probleme(m), 'Qui a fait le dernier pli ?');
+  m.cartes.dernier = 0;
+  assert.equal(probleme(m), null);
+  const relire = (x) => lireExport(JSON.stringify({ appli: 'coinche', version: 1, parties: [
+    { id: 'a', date: 1, cible: 1000, donneur: 0, joueurs: ['A', 'B', 'C', 'D'], manches: [x] }] }))[0].manches[0];
+  assert.deepEqual(relire(m).cartes, m.cartes);
+  assert.equal(relire({ ...m, cartes: { liste: ['pique,Joker'], dernier: 0 } }).cartes, null);
+  assert.equal(relire({ ...m, cartes: undefined }).cartes, null);
 });

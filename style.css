@@ -138,10 +138,9 @@ input::placeholder { color: #8c8169; }
 .camp strong { display: block; font: 600 48px/54px var(--serif); color: var(--encre); font-variant-numeric: tabular-nums; }
 .camp [data-a=tousPlis] { height: 42px; font-size: 15px; }
 .pave { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-#corps > .pave { flex: 1 0 auto; max-height: 290px; grid-auto-rows: minmax(46px, 1fr); }
+#corps > .pave { flex: 1 0 auto; max-height: 290px; grid-auto-rows: minmax(42px, 1fr); }
 .pave button { height: auto; font-size: 24px; font-variant-numeric: tabular-nums; }
 .pave [data-a=effacer] { background: none; box-shadow: none; color: var(--doux); font-size: 20px; }
-@media (max-height: 700px) { #corps > .pave { grid-auto-rows: minmax(42px, 1fr); } }
 .issue { display: grid; gap: 10px; }
 .issue button { height: 92px; }
 .issue b { font: 600 24px/32px var(--serif); display: block; }
@@ -196,6 +195,46 @@ input::placeholder { color: #8c8169; }
 .compteur output { font-weight: 650; font-size: 19px; color: var(--doux); font-variant-numeric: tabular-nums; }
 .compteur output { text-align: center; border-radius: 8px; line-height: 28px; }
 .compteur.plein output { background: var(--eq, var(--texte)); color: #fff; }
+
+/* Comptage en touchant les cartes */
+.mode { flex: none; }
+#corps:has(.mode) { gap: 10px; }
+#corps:has(.mode) .camp { gap: 6px; }
+#corps:has(.mode) .camp > [data-a=campPlis] { padding: 8px 10px 6px; }
+#corps:has(.mode) .camp strong { font-size: 42px; line-height: 46px; }
+#corps:has(.mode) .camp [data-a=tousPlis] { height: 38px; }
+#corps:has(.gagnees) .camp > [data-a=campPlis] { padding: 7px 10px 5px; }
+#corps:has(.gagnees) .camp strong { font-size: 34px; line-height: 38px; }
+#corps:has(.gagnees) .camp [data-a=tousPlis] { height: 34px; }
+#corps > .gagnees { flex: 1 0 auto; max-height: 262px; display: flex; flex-direction: column; gap: 4px; }
+.gagnees p { display: flex; justify-content: space-between; height: 24px; line-height: 24px; font-size: 14px; color: var(--doux); }
+.gagnees p b { color: var(--eq); font-weight: 650; }
+.gagnees .lien { flex: none; height: 24px; font-size: 14px; color: var(--vert); position: relative; }
+.gagnees .lien::after { content: ""; position: absolute; inset: -8px -8px -4px; }
+.jeu { flex: 1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-rows: minmax(36px, 1fr); gap: 5px 6px; }
+.jeu.cinq { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.jeu button { height: auto; padding: 0; border-radius: 9px; background: var(--ivoire); display: grid; align-content: center; }
+.jeu button.atout { box-shadow: inset 0 0 0 1.5px var(--dore), var(--relief); }
+.jeu b { font: 650 17px/19px var(--serif); display: flex; justify-content: center; align-items: center; gap: 2px; }
+.jeu b .signe { font-size: 16px; }
+.jeu .rouge { color: var(--coeur); }
+.jeu small { font-size: 12px; line-height: 13px; }
+.jeu [aria-pressed=true] .rouge { color: #fff; }
+.dernier { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; font-size: 14px; line-height: 17px; font-weight: 600; }
+.dernier small { display: block; font-size: 13px; font-weight: 450; color: var(--doux); }
+.dernier .equipes button { height: 40px; line-height: 17px; }
+@media (max-height: 700px) {
+  #corps:has(.mode) { gap: 7px; }
+  .mode button { height: 30px; }
+  #corps:has(.mode) .camp > [data-a=campPlis] { padding: 5px 10px 3px; line-height: 16px; }
+  #corps:has(.mode) .camp strong { font-size: 28px; line-height: 30px; }
+  #corps:has(.mode) .camp [data-a=tousPlis] { height: 30px; }
+  #corps > .pave { grid-auto-rows: minmax(36px, 1fr); gap: 6px; }
+  .comptage { line-height: 18px; }
+  .comptage thead > tr > * { padding-top: 4px; }
+  .comptage caption { padding-bottom: 4px; }
+  .jeu { grid-auto-rows: minmax(33px, 1fr); gap: 4px 6px; }
+}
 
 /* Résultat en direct : hauteur fixe */
 .resultat { display: grid; grid-template-columns: 74px 1fr 74px; align-items: center; height: 46px; margin-bottom: 10px; text-align: center; }
