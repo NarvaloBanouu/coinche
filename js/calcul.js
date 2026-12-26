@@ -199,6 +199,27 @@ export function equipeAnnonces({ annonces, carre8, couleur }) {
   return annonces.egalite ?? 'egalite';
 }
 
+export const pointsBelote = (manche, equipe) => (manche.couleur === 'sa' ? 0 : manche.belotes[equipe] * R.belote);
+
+/** Points d'annonces que l'équipe marque (0 si l'autre a plus fort). */
+export const pointsAnnonces = (manche, equipe) => (equipeAnnonces(manche) !== equipe
+  ? 0
+  : manche.annonces.listes[equipe].reduce((s, id) => s + valeurAnnonce(id, manche.couleur), 0));
+
+/**
+ * Ce que le preneur doit faire aux plis pour réussir, belote et annonces déduites :
+ * { points } sur 162, { tous: true } s'il faut les 8 plis, ou { manque } si c'est impossible.
+ */
+export function objectifPlis(manche) {
+  if (estContratTousPlis(manche.contrat)) return { tous: true, bonus: 0 };
+  const p = equipeDe(manche.preneur);
+  const bonus = pointsBelote(manche, p) + pointsAnnonces(manche, p);
+  const points = Math.max(R.minimumPlis, manche.contrat - bonus);
+  if (points <= R.totalPlis) return { points, bonus };
+  const manque = manche.contrat - bonus - R.capotSurprisePourContrat;
+  return manque <= 0 ? { tous: true, bonus } : { manque, bonus };
+}
+
 /** Ce qui manque ou ne va pas dans la saisie, en clair. null si tout est bon. */
 export function probleme(manche) {
   const m = manche;
@@ -226,12 +247,6 @@ export function calculerManche(manche) {
   const p = equipeDe(manche.preneur);
   const d = 1 - p;
   const tousPlis = estContratTousPlis(manche.contrat);
-  const belote = (e) => (manche.couleur === 'sa' ? 0 : manche.belotes[e] * R.belote);
-  const marque = equipeAnnonces(manche);
-  const annonces = (e) =>
-    marque !== e
-      ? 0
-      : manche.annonces.listes[e].reduce((s, id) => s + valeurAnnonce(id, manche.couleur), 0);
 
   let tous = null;
   if (tousPlis) tous = manche.annonceReussie ? 'preneur' : null;
@@ -243,8 +258,8 @@ export function calculerManche(manche) {
     tous,
     seul: manche.contrat === 'generale' && manche.annonceReussie === true,
     mult: manche.mult,
-    beloteP: belote(p), beloteD: belote(d),
-    annoncesP: annonces(p), annoncesD: annonces(d),
+    beloteP: pointsBelote(manche, p), beloteD: pointsBelote(manche, d),
+    annoncesP: pointsAnnonces(manche, p), annoncesD: pointsAnnonces(manche, d),
   });
   return {
     reussi: r.reussi,
@@ -261,4 +276,41 @@ export function etatPartie(partie) {
   const [a, b] = totaux;
   const gagnant = Math.max(a, b) >= partie.cible && a !== b ? (a > b ? 0 : 1) : null;
   return { resultats, totaux, gagnant, egalite: a === b && a >= partie.cible };
+}
+
+/** Évolution des scores et chiffres marquants d'une partie. */
+export function bilanPartie(partie) {
+  const { resultats } = etatPartie(partie);
+  const courbe = [[0, 0]];
+  const joueurs = [0, 1, 2, 3].map(() => ({ pris: 0, reussis: 0 }));
+  let grosse = null;
+  resultats.forEach((r, i) => {
+    const avant = courbe.at(-1);
+    courbe.push([avant[0] + r.points[0], avant[1] + r.points[1]]);
+    const j = joueurs[partie.manches[i].preneur];
+    j.pris++;
+    if (r.reussi) j.reussis++;
+    for (const equipe of [0, 1]) {
+      if (!grosse || r.points[equipe] > grosse.points) grosse = { index: i, equipe, points: r.points[equipe] };
+    }
+  });
+  // Meilleur preneur : le plus de contrats réussis une fois les chutes retirées. Plusieurs si égalité.
+  const note = (j) => (j.reussis ? (2 * j.reussis - j.pris) * 1000 + j.reussis : -Infinity);
+  const max = Math.max(...joueurs.map(note));
+  const meilleurs = [0, 1, 2, 3].filter((i) => max > -Infinity && note(joueurs[i]) === max);
+  return { courbe, joueurs, grosse, meilleurs, reussis: resultats.filter((r) => r.reussi).length };
+}
+
+/** Noms déjà utilisés sur ce téléphone, du plus fréquent au plus rare. */
+export function joueursHabituels(parties, max = 8) {
+  const vus = new Map();
+  for (const p of parties) { // de la plus récente à la plus ancienne
+    for (const nom of p.joueurs) {
+      const cle = nom.trim().toLowerCase();
+      if (!cle || /^joueur \d$/.test(cle)) continue;
+      if (vus.has(cle)) vus.get(cle).fois++;
+      else vus.set(cle, { nom: nom.trim(), fois: 1 });
+    }
+  }
+  return [...vus.values()].sort((a, b) => b.fois - a.fois).slice(0, max).map((v) => v.nom);
 }

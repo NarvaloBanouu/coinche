@@ -1,7 +1,8 @@
 // Affichage et actions. Les règles et le calcul sont dans config.js et calcul.js.
 import { ANNONCES, CARTES, COULEURS, DERNIER_PLI, REGLES } from './config.js';
 import {
-  calculerManche, cartesACompter, donneurSuivant, equipeAnnonces, equipeDe, estContratTousPlis, etatPartie, melanger, nombreCartes, nouvelleManche, ordreTable, plisEquipe, probleme, totalCartes, valeurAnnonce,
+  bilanPartie, calculerManche, cartesACompter, donneurSuivant, equipeAnnonces, equipeDe, estContratTousPlis, etatPartie, joueursHabituels, melanger, nombreCartes, nouvelleManche,
+  objectifPlis, ordreTable, plisEquipe, pointsAnnonces, pointsBelote, probleme, totalCartes, valeurAnnonce,
 } from './calcul.js';
 import {
   compterScores, distribuerManche, echangerNoms, feterVictoire, glisserPage, tamponner, tirerDonneur,
@@ -21,7 +22,10 @@ const DERNIER_BOUTON = 170;
 const MAX_SUITES = 4;
 const SUITES = ['tierce', 'cinquante', 'cent'];
 const CARRES = { carreValets: 'Valets', carre9: '9', carreAs: 'As', carre10: '10', carreRois: 'Rois', carreDames: 'Dames' };
-const ETAPES = ['Contrat', 'Plis'];
+const CONTRAT = 0;
+const JEU = 1;
+const PLIS = 2;
+const ETAPES = ['Contrat', 'En jeu', 'Plis'];
 
 // ---------- Outils ----------
 
@@ -88,13 +92,13 @@ function vuePartie() {
 
   let message = '';
   if (gagnant !== null) {
-    message = `<div class="victoire"><h2>${h(nomEquipe(p, gagnant))} gagnent</h2><p>avec ${ecart} points d’avance</p></div>`;
+    message = `<div class="victoire"><h2>${h(nomEquipe(p, gagnant))} gagnent</h2><p>avec ${ecart} points d’avance</p>${bouton('bilan', 'Voir le bilan')}</div>`;
   } else if (egalite) {
     message = '<p class="note">Égalité au-dessus du score cible : on joue une manche de plus.</p>';
   }
 
   return {
-    tete: `<h1>Partie en ${p.cible}</h1>${bouton('reglages', 'Modifier', { classe: 'lien' })}
+    tete: `<h1>Partie en ${p.cible}</h1><div class="liens">${lignes ? bouton('bilan', 'Bilan', { classe: 'lien' }) : ''}${bouton('reglages', 'Modifier', { classe: 'lien' })}</div>
       <div class="scores">${equipe(0)}${equipe(1)}</div>`,
     // La manche la plus récente est en bas, juste au-dessus du bouton.
     corps: (lignes ? `<ol class="manches">${lignes}</ol>` : tableVide(p)) + message,
@@ -103,8 +107,43 @@ function vuePartie() {
           ${bouton('passe', 'Tous ont passé', { classe: 'lien', label: 'Tous ont passé, donneur suivant' })}</div>`
         + bouton('ajouter', 'Ajouter une manche', { classe: 'principal' })
       : bouton('revanche', 'Rejouer', { classe: 'principal' }),
-    feuille: vue.detail === undefined ? '' : feuilleManche(p, vue.detail, resultats[vue.detail]),
+    feuille: vue.bilan ? feuilleBilan(p) : vue.detail === undefined ? '' : feuilleManche(p, vue.detail, resultats[vue.detail]),
   };
+}
+
+/** Courbe des scores et chiffres marquants. */
+function feuilleBilan(p) {
+  const { courbe, joueurs, grosse, meilleurs, reussis } = bilanPartie(p);
+  const n = courbe.length - 1;
+  const i = Math.min(vue.point ?? n, n);
+  const haut = Math.max(p.cible, ...courbe.flat()) * 1.06;
+  const x = (k) => 8 + (k / n) * 334;
+  const y = (v) => 168 - (v / haut) * 158;
+  const trace = (e) => courbe.map((c, k) => `${k ? 'L' : 'M'}${x(k).toFixed(1)} ${y(c[e]).toFixed(1)}`).join('');
+  const legende = (e) => `<div class="e${e}"><span class="nom">${h(nomEquipe(p, e))}</span><b>${courbe[i][e]}</b></div>`;
+  const sur = (j) => `${joueurs[j].reussis} sur ${joueurs[j].pris}`;
+  const fait = (titre, texte, detail) => `<div><dt>${titre}</dt><dd>${texte}<small>${detail}</small></dd></div>`;
+  return `<button type="button" class="voile" data-a="fermerBilan" data-v="" aria-label="Fermer"></button>
+    <section class="feuille bilanPartie" role="dialog" aria-modal="true" aria-label="Bilan de la partie">
+      <div class="titre"><h2>Bilan de la partie</h2>${bouton('fermerBilan', 'Fermer', { classe: 'lien' })}</div>
+      <div class="legende">${legende(0)}<small>${i ? `Manche ${i}` : 'Début'}</small>${legende(1)}</div>
+      <svg id="courbe" viewBox="0 0 350 186" data-n="${n}" role="img" aria-label="Évolution des scores en ${n} manche${n > 1 ? 's' : ''}">
+        <path class="base" d="M8 168H342"></path><path class="cible" d="M8 ${y(p.cible).toFixed(1)}H342"></path>
+        <text x="8" y="${(y(p.cible) - 5).toFixed(1)}">${p.cible}</text>
+        <text x="8" y="183">Début</text><text x="342" y="183" text-anchor="end">Manche ${n}</text>
+        <path class="repere" d="M${x(i).toFixed(1)} 8V168"></path>
+        ${[0, 1].map((e) => `<path class="ligneScore e${e}" pathLength="1" d="${trace(e)}"></path>`).join('')}
+        ${[0, 1].map((e) => `<circle class="e${e}" cx="${x(i).toFixed(1)}" cy="${y(courbe[i][e]).toFixed(1)}" r="5"></circle>`).join('')}
+      </svg>
+      <dl class="faits">
+        ${fait(meilleurs.length > 1 ? 'Meilleurs preneurs' : 'Meilleur preneur', meilleurs.map((j) => h(p.joueurs[j])).join(', ') || 'Personne',
+    meilleurs.length ? `${sur(meilleurs[0])} réussi${joueurs[meilleurs[0]].reussis > 1 ? 's' : ''}` : 'aucun contrat réussi')}
+        ${fait('Plus grosse manche', `${grosse.points} points`, `manche ${grosse.index + 1}, ${h(nomEquipe(p, grosse.equipe))}`)}
+        ${fait('Contrats réussis', `${reussis} sur ${n}`, `${n - reussis} chuté${n - reussis > 1 ? 's' : ''}`)}
+      </dl>
+      <div class="preneurs">${ordreTable(p.sens).map((j) => `<div class="e${equipeDe(j)}"><span class="nom">${h(p.joueurs[j])}</span>
+        <b>${joueurs[j].pris ? sur(j) : '–'}</b></div>`).join('')}</div>
+    </section>`;
 }
 
 /** Avant la première manche : la table, avec chacun à sa place et le donneur en lumière. */
@@ -154,11 +193,19 @@ function vueNouvelle() {
   const champ = (j) => `<input type="text" data-i="joueur" data-v="${j}" value="${h(f.joueurs[j])}" maxlength="20"
     placeholder="Joueur ${j + 1}" aria-label="Joueur ${j + 1}" autocomplete="off" autocapitalize="words" enterkeyhint="done">`;
   const equipe = (e) => groupe(`Équipe ${e + 1}`, `<div class="deux">${champ(e * 2)}${champ(e * 2 + 1)}</div>`, `e${e}`);
+  // Les noms déjà utilisés, sauf si toute la bande est déjà inscrite.
+  const inscrits = f.joueurs.map((n) => n.trim().toLowerCase());
+  const connus = f.id ? [] : joueursHabituels(etat.parties);
+  const habitues = connus.every((n) => inscrits.includes(n.toLowerCase())) ? '' : groupe('Joueurs habituels',
+    `<div class="habitues">${connus.map((n) => {
+      const j = inscrits.indexOf(n.toLowerCase());
+      return bouton('habitue', h(n), { valeur: n, actif: j >= 0, classe: j >= 0 ? `e${equipeDe(j)}` : '', off: j < 0 && !inscrits.includes('') });
+    }).join('')}</div><p class="aide">${inscrits.includes('') ? 'Touche un nom pour l’ajouter.' : 'Touche un nom inscrit pour libérer sa place.'}</p>`);
   return {
     tete: `<h1>${f.id ? 'Modifier la partie' : 'Nouvelle partie'}</h1>
       ${f.id || partieVue() ? bouton('retour', 'Annuler', { classe: 'lien' }) : ''}`,
     // Une fois des manches jouées, les équipes ne changent plus : les scores leur appartiennent.
-    corps: `${aideInstallation()}${equipe(0)}${equipe(1)}
+    corps: `${aideInstallation()}${equipe(0)}${equipe(1)}${habitues}
       ${partie(f.id)?.manches.length ? '' : bouton('hasard', `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONES.hasard}</svg>Équipes au hasard`,
     { classe: 'hasard', off: f.joueurs.filter((n) => n.trim()).length < 3 })}
       ${groupe('Score à atteindre', `<div class="choix">${REGLES.scoresCibles.map((s) =>
@@ -174,7 +221,7 @@ function vueNouvelle() {
   };
 }
 
-// ---------- Écran : saisie d'une manche, en 2 étapes ----------
+// ---------- Écran : saisie d'une manche : contrat, en jeu, plis ----------
 
 const contratPret = (m) => m.preneur !== null && m.couleur !== null && m.contrat !== null;
 
@@ -182,13 +229,15 @@ function vueManche() {
   const b = etat.brouillon;
   const p = partie(b.partie);
   const m = b.manche;
-  const etape = contratPret(m) && b.etape ? 1 : 0;
+  const nouvelle = b.index === null;
+  // Une manche déjà jouée passe directement du contrat aux plis.
+  const etape = !contratPret(m) || !b.etape ? CONTRAT : nouvelle ? b.etape : PLIS;
   const manque = probleme(m);
-  const bloque = etape === 0 ? !contratPret(m) : manque !== null;
-  const texte = bloque ? manque : etape === 0 ? 'Suivant' : 'Enregistrer la manche';
+  const bloque = etape === PLIS ? manque !== null : !contratPret(m);
+  const [action, texte] = [['suivant', 'Suivant'], ['compter', 'Compter les plis'], ['validerManche', 'Enregistrer la manche']][etape];
   const donneur = b.index === null ? m.donneur ?? p.donneur : m.donneur;
   // Sur l'onglet Plis, l'onglet Contrat rappelle ce qui a été annoncé.
-  const contrat = etape === 0 ? ETAPES[0]
+  const contrat = etape !== PLIS ? ETAPES[0]
     : `<span class="rappel"><span class="nom">${h(p.joueurs[m.preneur])}</span><span>${nomContrat(m.contrat)} ${signe(m.couleur)}${m.mult > 1 ? ` ×${m.mult}` : ''}</span></span>`;
 
   return {
@@ -196,13 +245,13 @@ function vueManche() {
     tete: `<div class="ligne"><h1>Manche ${(b.index ?? p.manches.length) + 1}</h1>
         <p class="donneur">${donneur === null ? '' : `${pastille(p, donneur)} ${b.index === null ? 'distribue' : 'a distribué'}`}</p>
         ${bouton('annulerManche', '✕', { classe: 'croix', label: 'Annuler' })}</div>
-      <div class="choix etapes">${[contrat, ETAPES[1]].map((t, i) =>
-    bouton('etape', t, { valeur: i, actif: etape === i, off: i > 0 && !contratPret(m) })).join('')}</div>`,
-    corps: etape === 0 ? etapeContrat(p, m, b.index === null) : etapePlis(p, m),
+      <div class="choix etapes${nouvelle ? ' troisEtapes' : ''}">${(nouvelle ? [CONTRAT, JEU, PLIS] : [CONTRAT, PLIS]).map((i) =>
+    bouton('etape', i ? ETAPES[i] : contrat, { valeur: i, actif: etape === i, off: i > 0 && !contratPret(m) })).join('')}</div>`,
+    corps: etape === CONTRAT ? etapeContrat(p, m, nouvelle) : etape === JEU ? etapeJeu(p, m, donneur) : etapePlis(p, m),
     // Deux suites se valent : la question prend la place du bouton, sans rien décaler.
-    pied: (etape ? resultat(p, m, manque) : '') + (contratPret(m) && equipeAnnonces(m) === 'egalite'
+    pied: (etape === PLIS ? resultat(p, m, manque) : '') + (contratPret(m) && equipeAnnonces(m) === 'egalite'
       ? departage(p)
-      : bouton(etape === 0 ? 'suivant' : 'validerManche', texte, { classe: 'principal', off: bloque })),
+      : bouton(action, bloque ? manque : texte, { classe: 'principal', off: bloque })),
     feuille: vue.annonces ? feuilleAnnonces(p, m) : '',
   };
 }
@@ -233,7 +282,7 @@ function rappelAnnonces(p, m) {
     });
     const annonces = textes.length ? `<span class="${marque === e || marque === 'egalite' ? '' : 'battu'}">${h(textes.join(', '))}</span>` : '';
     const belote = n ? (n > 1 ? `${n} belotes` : 'Belote') : '';
-    const points = n * REGLES.belote + (marque === e ? liste.reduce((t, id) => t + valeurAnnonce(id, m.couleur), 0) : 0);
+    const points = pointsBelote(m, e) + pointsAnnonces(m, e);
     const detail = [belote, annonces].filter(Boolean).join(', ');
     return bouton('annoncer', `<b class="nom">${detail || 'Aucune annonce'}</b><small>${marque === 'egalite' ? 'Égalité' : detail ? `${points} pts` : 'Ajouter'}</small>`,
       { valeur: e, classe: `e${e}${detail ? ' plein' : ''}` });
@@ -273,6 +322,38 @@ function etapeContrat(p, m, nouvelle) {
       ${bouton('carre8', 'Carré de 8 : annule', { actif: m.carre8 })}
       ${bouton('carre7', 'Carré de 7 : redonne', { off: !nouvelle })}</div>
   </div>`;
+}
+
+/** Pendant la manche : le contrat en grand et ce qu'il faut faire, lisibles depuis toute la table. */
+function etapeJeu(p, m, donneur) {
+  const { points, tous, manque, bonus } = objectifPlis(m);
+  const e = equipeDe(m.preneur);
+  let but;
+  let detail;
+  let defense;
+  if (points) {
+    but = `<b class="nombre">${points}</b> <span>aux plis</span>`;
+    if (bonus) detail = `${m.contrat} − ${bonus} d’annonces${points > m.contrat - bonus ? `, mais ${points} minimum` : ''}`;
+    else detail = points > m.contrat ? `${points} est toujours le minimum` : 'Sans belote ni annonce';
+    defense = `${REGLES.totalPlis + 1 - points} points suffisent à la défense pour faire chuter.`;
+  } else if (tous) {
+    but = '<b class="nombre">8 plis</b>';
+    detail = m.contrat === 'generale' ? 'Faits par un seul joueur' : m.contrat === 'capot' ? 'À deux, sans en perdre un seul' : `${m.contrat} est trop haut pour en perdre un seul`;
+    defense = 'Un seul pli suffit à la défense pour faire chuter.';
+  } else {
+    but = '<b class="nombre">Impossible</b>';
+    detail = `Même avec les 8 plis, il manque ${manque} points d’annonces`;
+    defense = 'Ajoute la belote ou les annonces si elles ne sont pas notées.';
+  }
+  return `<section class="affiche e${e}">
+      <p class="qui"><b class="nom">${h(p.joueurs[m.preneur])}</b> prend</p>
+      <p class="annonce${m.contrat === 'generale' ? ' long' : ''}">${nomContrat(m.contrat)} ${signe(m.couleur)}</p>
+      <p class="tampon${m.mult > 1 ? '' : ' normal'}">${m.mult > 1 ? `${nomMult(m.mult)} ×${m.mult}` : 'Non coinché'}</p>
+      <div class="but"><small>${h(nomEquipe(p, e))} : il faut</small><p>${but}</p><small>${detail}</small></div>
+    </section>
+    <p class="aide centre">${defense}</p>
+    ${groupe('Belote et annonces', rappelAnnonces(p, m))}
+    ${donneur === null ? '' : `<p class="aide centre">${pastille(p, donneurSuivant(donneur, p.sens))} joue en premier</p>`}`;
 }
 
 function etapePlis(p, m) {
@@ -551,7 +632,8 @@ function choisirCamp(m, e) {
 // Actions de la saisie : modifient la manche, puis tout est sauvegardé et réaffiché.
 const SAISIE = {
   etape: (m, v) => { etat.brouillon.etape = Number(v); remplacer = true; },
-  suivant: () => { etat.brouillon.etape = 1; remplacer = true; },
+  suivant: () => { etat.brouillon.etape = etat.brouillon.index === null ? JEU : PLIS; remplacer = true; },
+  compter: () => { etat.brouillon.etape = PLIS; remplacer = true; },
   preneur: (m, v) => {
     m.preneur = Number(v);
     if (m.cartes ? !nombreCartes(m.cartes.compte) : m.plis.points === null) m.plis.equipe = equipeDe(m.preneur);
@@ -652,6 +734,13 @@ const ACTIONS = {
     afficher();
     echangerNoms(origine);
   },
+  habitue: (nom) => {
+    const { joueurs } = formPartie;
+    const place = joueurs.findIndex((n) => n.trim().toLowerCase() === nom.toLowerCase());
+    if (place >= 0) joueurs[place] = '';
+    else joueurs[joueurs.findIndex((n) => !n.trim())] = nom;
+    afficher();
+  },
   donneur: (v) => { formPartie.donneur = v === 'hasard' ? null : Number(v); afficher(); },
   sens: () => { formPartie.sens *= -1; afficher(); },
   cible: (v) => { formPartie.cible = Number(v); afficher(); },
@@ -683,6 +772,8 @@ const ACTIONS = {
     afficher();
   },
   detail: (v) => { vue.detail = Number(v); afficher(); },
+  bilan: () => { vue.bilan = true; afficher(); },
+  fermerBilan: () => { delete vue.bilan; delete vue.point; afficher(); },
   annoncer: () => { vue.annonces = true; afficher(); },
   fermerAnnonces: () => { delete vue.annonces; afficher(); },
   fermerDetail: () => { delete vue.detail; afficher(); },
@@ -766,9 +857,22 @@ document.addEventListener('input', (e) => {
     afficher();
   }
 });
+// Bilan : toucher ou glisser sur la courbe montre les scores de la manche.
+function lireCourbe(e) {
+  const c = e.target.closest?.('#courbe');
+  if (!c || (e.type === 'pointermove' && !e.buttons)) return;
+  const { left, width } = c.getBoundingClientRect();
+  const n = Number(c.dataset.n);
+  const point = Math.min(n, Math.max(0, Math.round((((e.clientX - left) / width) * 350 - 8) / 334 * n)));
+  if (point !== vue.point) { vue.point = point; afficher(); }
+}
+document.addEventListener('pointerdown', lireCourbe);
+document.addEventListener('pointermove', lireCourbe);
+
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && e.target.matches('input')) e.target.blur();
   if (e.key === 'Escape' && vue.detail !== undefined) ACTIONS.fermerDetail();
+  if (e.key === 'Escape' && vue.bilan) ACTIONS.fermerBilan();
   if (e.key === 'Escape' && vue.annonces) ACTIONS.fermerAnnonces();
 });
 // Après le clavier, iOS peut laisser la page décalée : on la remet en place.

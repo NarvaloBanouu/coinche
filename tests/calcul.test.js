@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  arrondi, calculer, calculerManche, cartesACompter, convertir258, donneurSuivant, equipeAnnonces, equipeDe, etatPartie, melanger, nouvelleManche, plisEquipe, probleme,
+  arrondi, bilanPartie, calculer, calculerManche, cartesACompter, convertir258, donneurSuivant, equipeAnnonces, equipeDe, etatPartie, melanger, nouvelleManche, joueursHabituels, objectifPlis, plisEquipe, probleme,
 } from '../js/calcul.js';
 import { CARTES, DERNIER_PLI } from '../js/config.js';
 import { charger, lireExport } from '../js/stockage.js';
@@ -240,4 +240,40 @@ test('cartes : saisie incomplète signalée, puis relue sans perte', () => {
     assert.equal(relire(c).cartes, null);
     assert.equal(plisEquipe(relire(c), 0), 95);
   }
+});
+
+test('objectif aux plis : identique au vrai calcul pour tous les totaux possibles', () => {
+  const listes = [[[], []], [['tierce'], []], [['carre9'], []], [['cent'], ['carreValets']], [['cinquante'], ['tierce']], [['carreValets', 'cent'], []]];
+  let essais = 0;
+  for (const couleur of ['coeur', 'ta', 'sa']) for (const contrat of [80, 90, 100, 150, 180, 220, 250, 300, 450]) {
+    for (const belotes of [[0, 0], [1, 0], [0, 1]]) for (const l of listes) for (const preneur of [0, 2]) {
+      const m = { ...nouvelleManche(), preneur, couleur, contrat, belotes, annonces: { listes: preneur ? [l[1], l[0]] : l, egalite: null } };
+      const equipe = preneur ? 1 : 0;
+      const but = objectifPlis(m);
+      const seuil = but.points ?? Infinity;
+      for (const points of [0, 81, 82, seuil - 1, seuil, 162].filter((n) => n >= 0 && n <= 162)) {
+        assert.equal(calculerManche({ ...m, plis: { equipe, points } }).reussi, points >= seuil, JSON.stringify([couleur, contrat, belotes, l, points]));
+        essais++;
+      }
+      assert.equal(calculerManche({ ...m, tousPlis: equipe }).reussi, but.manque === undefined);
+    }
+  }
+  assert.ok(essais > 2000);
+  assert.deepEqual(objectifPlis({ ...nouvelleManche(), preneur: 0, couleur: 'ta', contrat: 150, annonces: { listes: [['carre9'], []], egalite: null } }), { points: 82, bonus: 150 });
+  assert.equal(objectifPlis({ ...nouvelleManche(), preneur: 0, couleur: 'pique', contrat: 'capot' }).tous, true);
+});
+
+test('bilan : courbe, preneurs et plus grosse manche', () => {
+  const m = (preneur, points) => ({ ...nouvelleManche(), preneur, couleur: 'pique', contrat: 80, plis: { equipe: preneur < 2 ? 0 : 1, points } });
+  const b = bilanPartie({ cible: 1000, manches: [m(0, 100), m(2, 60), m(0, 90), m(3, 110), m(1, 50)] });
+  assert.deepEqual(b.courbe, [[0, 0], [180, 60], [420, 60], [590, 130], [640, 320], [640, 560]]);
+  assert.deepEqual(b.joueurs, [{ pris: 2, reussis: 2 }, { pris: 1, reussis: 0 }, { pris: 1, reussis: 0 }, { pris: 1, reussis: 1 }]);
+  assert.deepEqual([b.meilleurs, b.reussis, b.grosse], [[0], 3, { index: 1, equipe: 0, points: 240 }]);
+  assert.deepEqual(bilanPartie({ cible: 1000, manches: [m(0, 50)] }).meilleurs, []);
+});
+
+test('joueurs habituels : par fréquence, sans doublon ni « Joueur 1 »', () => {
+  const parties = [['Ana', 'Bob', 'Joueur 3', ''], ['bob ', 'Cléo', 'Dan', 'Joueur 4'], ['Bob', 'Dan', 'Eve', 'Fay']].map((joueurs) => ({ joueurs }));
+  assert.deepEqual(joueursHabituels(parties), ['Bob', 'Dan', 'Ana', 'Cléo', 'Eve', 'Fay']);
+  assert.equal(joueursHabituels(parties, 2).length, 2);
 });
