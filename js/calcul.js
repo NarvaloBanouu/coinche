@@ -72,7 +72,8 @@ export function calculer({
   const fois = coinche ? ` × ${mult}` : '';
   const verseAnnoncesDefense = (cotePreneur) =>
     cotePreneur ? ajoute(P, 'Annonces de la défense', annoncesD) : ajoute(D, 'Annonces', annoncesD);
-  const annoncesDefenseAuPreneur = coinche && R.annoncesDefenseAuPreneurSiCoinche;
+  const annoncesDefenseAuPreneur = (coinche && R.annoncesDefenseAuPreneurSiCoinche)
+    || (tous === 'preneur' && R.annoncesDefenseAuPreneurSiCapot);
 
   let reussi;
   let raison;

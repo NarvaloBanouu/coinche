@@ -553,6 +553,7 @@ function vueRegles() {
         <li><b>Coinché et réussi</b> : les annonces de la défense vont au preneur. Elle garde sa belote.</li>
         <li><b>Tous les plis, sans l’avoir annoncé</b> : les plis comptent ${R.capotSurprisePourContrat}, aussi pour vérifier le contrat. Un contrat de 220 passe donc.</li>
         <li><b>Capot annoncé</b> : ${R.capotAnnonce}. <b>Générale</b> (un seul joueur fait les 8 plis) : ${R.generaleAnnoncee}. S’il rate, le preneur perd aussi sa belote.</li>
+        <li><b>Le preneur fait les 8 plis</b>, annoncés ou non : les annonces de la défense vont au preneur. Elle garde sa belote.</li>
       </ul>
       <h2>Valeur des cartes</h2>
       <table><thead><tr><th></th><td>Atout</td><td>Autres</td><td>TA</td><td>SA</td></tr></thead><tbody>${

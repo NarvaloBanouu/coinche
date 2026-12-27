@@ -24,6 +24,8 @@ export const REGLES = {
   // La belote et les annonces ne sont jamais multipliées.
   // Contrat coinché et réussi : true = les annonces de la défense vont au preneur.
   annoncesDefenseAuPreneurSiCoinche: true,
+  // Le preneur fait les 8 plis (capot annoncé ou non, générale) : il prend aussi les annonces de la défense.
+  annoncesDefenseAuPreneurSiCapot: true,
 
   belote: 20,
 

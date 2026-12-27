@@ -73,6 +73,22 @@ test('capot coinché et surcoinché', () => {
   assert.equal(calculer({ contrat: 'capot', mult: 4 }).defense, 2000);
 });
 
+test('les 8 plis du preneur prennent les annonces de la défense, pas sa belote', () => {
+  const jouer = (plus) => {
+    const m = { ...nouvelleManche(), preneur: 0, couleur: 'coeur', contrat: 100, ...plus };
+    m.annonces.listes[1].push('cinquante', 'tierce');
+    m.belotes[1] = 1;
+    return calculerManche(m).points;
+  };
+  assert.deepEqual(jouer({ contrat: 'capot', annonceReussie: true }), [570, 20]);
+  assert.deepEqual(jouer({ contrat: 'generale', annonceReussie: true }), [1070, 20]);
+  assert.deepEqual(jouer({ tousPlis: 0 }), [250 + 100 + 70, 20]);
+  assert.deepEqual(jouer({ contrat: 'capot', annonceReussie: true, mult: 2 }), [1070, 20]);
+  // Capot raté, ou contrat réussi sans les 8 plis : la défense garde ses annonces.
+  assert.deepEqual(jouer({ contrat: 'capot', annonceReussie: false }), [0, 590]);
+  assert.deepEqual(jouer({ plis: { equipe: 0, points: 122 } }), [220, 130]);
+});
+
 test('générale : 1000, et un capot à deux ne suffit pas', () => {
   const ok = calculer({ contrat: 'generale', tous: 'preneur', seul: true, beloteP: 20 });
   assert.deepEqual([ok.reussi, ok.preneur, ok.defense], [true, 1020, 0]);
